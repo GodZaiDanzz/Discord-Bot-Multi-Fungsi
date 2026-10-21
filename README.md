@@ -27,6 +27,7 @@ Bot Discord serbaguna, interaktif, dan modern yang dibuat menggunakan **Node.js*
 | Command | Contoh Penggunaan | Deskripsi |
 | :--- | :--- | :--- |
 | `/poll <tanya> <opsi1> <opsi2>...` | `/poll Makan siang apa? Bakso Mie Ayam Nasi Goreng` | Membuat voting resmi dengan reaksi emoji instan |
+| `/secretmsg <target> <pesan> [mode]` | `/secretmsg @teman Halo semangat ya!` | Mengirim pesan rahasia anonim ke seseorang via DM atau channel (Menfess) |
 | `/ping` | `/ping` | Cek latensi bot dan API Discord Gateway |
 | `/server` | `/server` | Menampilkan informasi detail server Discord |
 | `/user [target]` | `/user` | Menampilkan profil detail pengguna |
