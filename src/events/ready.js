@@ -9,7 +9,7 @@ module.exports = {
 
     // Mengatur status/aktivitas bot
     client.user.setPresence({
-      activities: [{ name: '/ping | Bot Discord', type: ActivityType.Playing }],
+      activities: [{ name: '/help | Bot Multi-Fungsi 🌟', type: ActivityType.Playing }],
       status: 'online',
     });
   },

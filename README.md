@@ -48,6 +48,7 @@ Bot Discord serbaguna, interaktif, dan modern yang dibuat menggunakan **Node.js*
 ## 📊 6. Sistem Polling & Utilitas
 | Command | Contoh Penggunaan | Deskripsi |
 | :--- | :--- | :--- |
+| `/help [perintah]` | `/help` atau `/help perintah:secretmsg` | Pusat panduan interaktif, pengenalan bot, dan detail perintah |
 | `/poll <tanya> <opsi1> <opsi2>...` | `/poll Makan siang apa? Bakso Mie Ayam Nasi Goreng` | Membuat voting resmi dengan reaksi emoji instan |
 | `/ping` | `/ping` | Cek latensi bot dan API Discord Gateway |
 | `/server` | `/server` | Menampilkan informasi detail server Discord |
