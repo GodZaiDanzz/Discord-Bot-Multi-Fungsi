@@ -1,9 +1,15 @@
 const { Events, MessageFlags } = require('discord.js');
 const { handleAnonymousInteraction } = require('../utils/anonymousManager');
+const { handleMusicButton } = require('../utils/musicButtonHandler');
 
 module.exports = {
   name: Events.InteractionCreate,
   async execute(interaction) {
+    // Tangani tombol kontrol musik (Pause, Resume, Skip, Stop)
+    if (interaction.isButton() && interaction.customId.startsWith('music_')) {
+      return handleMusicButton(interaction);
+    }
+
     // Tangani tombol dan modal balasan pesan anonim
     if (
       (interaction.isButton() && interaction.customId.startsWith('reply_anon_')) ||

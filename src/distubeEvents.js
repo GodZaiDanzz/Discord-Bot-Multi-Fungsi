@@ -1,24 +1,27 @@
 const { EmbedBuilder } = require('discord.js');
 const { is247Enabled } = require('./utils/premiumManager');
+const { createMusicButtons } = require('./utils/musicButtonHandler');
 
 module.exports = (distube) => {
   distube
     .on('playSong', (queue, song) => {
+      // Format judul: jika ada artis dan belum tertulis di judul, sertakan "by <Artis>"
+      const artist = song.uploader?.name;
+      const title = song.name;
+      let displayName = title;
+      if (artist && !title.toLowerCase().includes(artist.toLowerCase())) {
+        displayName = `${title} by ${artist}`;
+      }
+
+      // Tampilan simpel sesuai permintaan user
       const embed = new EmbedBuilder()
-        .setColor(0x5865F2)
-        .setTitle('🎶 Sedang Memutar')
-        .setDescription(`[**${song.name}**](${song.url})`)
-        .setThumbnail(song.thumbnail || null)
-        .addFields(
-          { name: '⏱️ Durasi', value: `\`${song.formattedDuration}\``, inline: true },
-          { name: '👤 Diminta oleh', value: `${song.user}`, inline: true },
-          { name: '📡 Platform / Artis', value: song.uploader?.name || song.source || 'Tidak diketahui', inline: true }
-        )
-        .setFooter({ text: `Volume: ${queue.volume}% | Loop: ${queue.repeatMode ? (queue.repeatMode === 2 ? 'Semua' : 'Lagu') : 'Mati'}` })
-        .setTimestamp();
+        .setColor(0x2B2D31)
+        .setDescription(`🎶 Started playing [**${displayName}**](${song.url})`);
+
+      const buttonsRow = createMusicButtons(Boolean(queue.paused));
 
       if (queue.textChannel) {
-        queue.textChannel.send({ embeds: [embed] }).catch(console.error);
+        queue.textChannel.send({ embeds: [embed], components: [buttonsRow] }).catch(console.error);
       }
     })
     .on('addSong', (queue, song) => {
