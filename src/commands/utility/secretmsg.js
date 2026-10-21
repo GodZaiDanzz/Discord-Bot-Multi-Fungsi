@@ -145,13 +145,14 @@ module.exports = {
         }
 
         // Mode DM Pribadi dengan Tombol Balas Anonim
-        const session = createSession(
-          interaction.user.id,
-          target.id,
+        const session = createSession({
+          creatorId: interaction.user.id,
+          targetId: target.id,
+          targetName: target.tag || target.username,
           themeKey,
-          messageContent,
-          guildName
-        );
+          lastMessage: messageContent,
+          guildName,
+        });
 
         const replyButton = buildReplyButton(session.id);
 

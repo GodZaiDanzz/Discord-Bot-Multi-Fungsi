@@ -43,16 +43,17 @@ const THEMES = {
   },
 };
 
-// Menyimpan sesi obrolan anonim untuk fitur balas anonim
-// sessionId -> { id, senderId, receiverId, themeKey, lastMessage, guildName }
+// Sesi percakapan rahasia
+// sessionId -> { id, creatorId, targetId, targetName, themeKey, lastMessage, guildName, createdAt }
 const activeSessions = new Map();
 
-function createSession(senderId, receiverId, themeKey, lastMessage, guildName) {
+function createSession({ creatorId, targetId, targetName, themeKey, lastMessage, guildName }) {
   const sessionId = crypto.randomBytes(6).toString('hex');
   const session = {
     id: sessionId,
-    senderId,
-    receiverId,
+    creatorId,     // Pengirim paling pertama (identitas selalu dilindungi)
+    targetId,      // Target yang dikirimi (identitas ditampilkan ke creator saat membalas)
+    targetName: targetName || 'Target',
     themeKey: THEMES[themeKey] ? themeKey : 'classic',
     lastMessage,
     guildName: guildName || 'Discord Server',
@@ -76,12 +77,41 @@ function buildMessageEmbed({
   selfDestructSeconds,
   isReply = false,
   originalSnippet,
+  isReceivingAsCreator = false, // True jika penerima adalah pengirim paling awal
+  targetName = 'Target',
 }) {
   const theme = THEMES[themeKey] || THEMES.classic;
 
+  let title = theme.title;
+  let senderField = {
+    name: '🕵️ Identitas Pengirim',
+    value: '*Dirahasiakan (100% Anonim)*',
+    inline: true,
+  };
+
+  if (isReply) {
+    if (isReceivingAsCreator) {
+      // Pengirim awal menerima balasan dari target -> tampilkan nama target!
+      title = `💬 Balasan dari ${targetName}`;
+      senderField = {
+        name: '👤 Dibalas oleh',
+        value: `**${targetName}** *(Target pesan rahasiamu)*`,
+        inline: true,
+      };
+    } else {
+      // Target menerima balasan lanjutan dari pengirim awal -> tetap 100% anonim!
+      title = `💬 Balasan dari Pengirim Rahasiamu`;
+      senderField = {
+        name: '🕵️ Identitas Pengirim',
+        value: '*Pengirim Rahasiamu (100% Anonim)*',
+        inline: true,
+      };
+    }
+  }
+
   const embed = new EmbedBuilder()
     .setColor(theme.color)
-    .setTitle(isReply ? `💬 Balasan Pesan Rahasia Anonim` : `${theme.title}`)
+    .setTitle(title)
     .setDescription(`> "${message}"`)
     .addFields(
       {
@@ -89,19 +119,19 @@ function buildMessageEmbed({
         value: guildName || 'Server Bersama',
         inline: true,
       },
-      {
-        name: '🕵️ Identitas Pengirim',
-        value: '*Dirahasiakan (100% Anonim)*',
-        inline: true,
-      }
+      senderField
     )
     .setFooter({ text: 'Diteruskan secara otomatis oleh GodzTech • Privasi Terjamin' })
     .setTimestamp();
 
   if (isReply && originalSnippet) {
+    const replierNote = isReceivingAsCreator
+      ? `Dibalas oleh **${targetName}**:`
+      : 'Dibalas oleh **Pengirim Rahasiamu**:';
+
     embed.addFields({
       name: '↩️ Membalas Pesan Sebelumnya',
-      value: `*${originalSnippet.length > 100 ? originalSnippet.slice(0, 97) + '...' : originalSnippet}*`,
+      value: `${replierNote}\n> *"${originalSnippet.length > 120 ? originalSnippet.slice(0, 117) + '...' : originalSnippet}"*`,
       inline: false,
     });
   }
@@ -145,16 +175,22 @@ async function handleAnonymousInteraction(interaction) {
       });
     }
 
+    const isUserCreator = interaction.user.id === session.creatorId;
+
     // Tampilkan Modal Formulir Balasan
     const modal = new ModalBuilder()
       .setCustomId(`modal_anon_reply_${sessionId}`)
-      .setTitle('Balas Pesan Rahasia (Anonim)');
+      .setTitle(isUserCreator ? `Balas ke ${session.targetName}` : 'Balas Pesan Rahasia');
+
+    const placeholderText = isUserCreator
+      ? 'Tulis balasanmu (identitasmu tetap 100% anonim bagi target)...'
+      : 'Tulis balasanmu untuk si pengirim rahasia...';
 
     const replyInput = new TextInputBuilder()
       .setCustomId('reply_text')
-      .setLabel('Tulis balasanmu (identitasmu tetap anonim):')
+      .setLabel(isUserCreator ? 'Balas target (nama kamu tetap dirahasiakan):' : 'Tulis balasanmu untuk pengirim rahasia:')
       .setStyle(TextInputStyle.Paragraph)
-      .setPlaceholder('Tulis pesan balasan di sini...')
+      .setPlaceholder(placeholderText)
       .setMaxLength(1000)
       .setRequired(true);
 
@@ -178,20 +214,23 @@ async function handleAnonymousInteraction(interaction) {
 
     const replyText = interaction.fields.getTextInputValue('reply_text');
 
-    // Tentukan siapa penerima balasan (si pengirim sebelumnya)
-    const targetUserId = interaction.user.id === session.senderId ? session.receiverId : session.senderId;
+    // Tentukan siapa penerima balasan
+    const isSenderCreator = interaction.user.id === session.creatorId;
+    const recipientId = isSenderCreator ? session.targetId : session.creatorId;
+    const isReceivingAsCreator = recipientId === session.creatorId;
 
     try {
-      const targetUser = await interaction.client.users.fetch(targetUserId);
+      const recipientUser = await interaction.client.users.fetch(recipientId);
 
-      // Buat sesi lanjutan untuk balasan berikutnya
-      const nextSession = createSession(
-        interaction.user.id,
-        targetUserId,
-        session.themeKey,
-        replyText,
-        session.guildName
-      );
+      // Buat sesi lanjutan untuk percakapan berikutnya dengan tetap mempertahankan creatorId & targetId
+      const nextSession = createSession({
+        creatorId: session.creatorId,
+        targetId: session.targetId,
+        targetName: session.targetName,
+        themeKey: session.themeKey,
+        lastMessage: replyText,
+        guildName: session.guildName,
+      });
 
       const embed = buildMessageEmbed({
         message: replyText,
@@ -199,18 +238,26 @@ async function handleAnonymousInteraction(interaction) {
         guildName: session.guildName,
         isReply: true,
         originalSnippet: session.lastMessage,
+        isReceivingAsCreator,
+        targetName: session.targetName,
       });
 
       const button = buildReplyButton(nextSession.id);
 
-      await targetUser.send({
+      await recipientUser.send({
         embeds: [embed],
         components: [button],
       });
 
-      await interaction.editReply({
-        content: '✅ Balasan rahasiamu berhasil dikirimkan secara **anonim**! Percakapan rahasia tetap aman.',
-      });
+      if (isSenderCreator) {
+        await interaction.editReply({
+          content: `✅ Balasan rahasiamu berhasil dikirimkan ke **${session.targetName}**!\n🔒 Identitasmu tetap **100% aman dan anonim** baginya.`,
+        });
+      } else {
+        await interaction.editReply({
+          content: '✅ Balasanmu berhasil dikirimkan kembali ke pengirim rahasia!',
+        });
+      }
     } catch (error) {
       console.error('Error saat meneruskan balasan anonim:', error);
       await interaction.editReply({
