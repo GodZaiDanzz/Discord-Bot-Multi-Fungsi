@@ -25,10 +25,10 @@ client.distube = new DisTube(client, {
   },
   plugins: [
     new SpotifyPlugin(),
+    new CustomYtDlpPlugin(),
     new SoundCloudPlugin(),
     new DeezerPlugin(),
     new DirectLinkPlugin(),
-    new CustomYtDlpPlugin(),
   ],
   emitNewSongOnly: true,
 });
