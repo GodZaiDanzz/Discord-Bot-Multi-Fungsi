@@ -79,11 +79,13 @@ module.exports = (distube) => {
     .on('finish', (queue) => {
       const has247 = is247Enabled(queue.id);
       if (queue.textChannel) {
-        if (has247) {
-          queue.textChannel.send('🏁 Semua lagu dalam antrean telah selesai diputar. *(Bot tetap standby 24/7 di voice channel)*').catch(console.error);
-        } else {
-          queue.textChannel.send('🏁 Semua lagu dalam antrean telah selesai diputar.').catch(console.error);
-        }
+        const finishEmbed = new EmbedBuilder()
+          .setColor(0x2B2D31)
+          .setDescription(
+            '🏁 Semua lagu dalam antrean telah selesai diputar.' +
+            (has247 ? '\n> *(Bot tetap standby 24/7 di voice channel)*' : '')
+          );
+        queue.textChannel.send({ embeds: [finishEmbed] }).catch(console.error);
       }
     })
     .on('disconnect', (queue) => {

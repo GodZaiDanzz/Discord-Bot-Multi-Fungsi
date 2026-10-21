@@ -1,4 +1,4 @@
-const { ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags } = require('discord.js');
+const { ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags, EmbedBuilder } = require('discord.js');
 const { is247Enabled } = require('./premiumManager');
 
 /**
@@ -78,26 +78,36 @@ async function handleMusicButton(interaction) {
       }
 
       await queue.skip();
-      return interaction.reply({
-        content: `⏭️ Lagu dilewati oleh <@${interaction.user.id}>.`,
-        flags: MessageFlags.Ephemeral,
-      });
+      const skipEmbed = new EmbedBuilder()
+        .setColor(0x2B2D31)
+        .setDescription(`⏭️ Lagu dilewati oleh <@${interaction.user.id}>.`);
+
+      return interaction.reply({ embeds: [skipEmbed] });
     }
 
     if (customId === 'music_stop') {
       await queue.stop();
       const has247 = is247Enabled(guild.id);
 
-      if (has247) {
-        return interaction.reply({
-          content: `⏹️ Pemutaran musik dihentikan oleh <@${interaction.user.id}>. *(Bot tetap standby 24/7 di voice channel)*`,
-        });
-      } else {
+      // Nonaktifkan tombol di pesan pemutaran agar tidak dapat ditekan lagi
+      try {
+        await interaction.message.edit({ components: [] });
+      } catch (e) {}
+
+      const stopEmbed = new EmbedBuilder()
+        .setColor(0xED4245)
+        .setDescription(
+          `⏹️ Pemutaran musik dihentikan oleh <@${interaction.user.id}>.` +
+          (has247
+            ? '\n> *(Bot tetap standby 24/7 di voice channel)*'
+            : '\n> *(Antrean dibersihkan dan bot keluar dari voice channel)*')
+        );
+
+      if (!has247) {
         client.distube.voices.leave(guild.id);
-        return interaction.reply({
-          content: `⏹️ Pemutaran musik dihentikan oleh <@${interaction.user.id}> dan bot keluar dari voice channel.`,
-        });
       }
+
+      return interaction.reply({ embeds: [stopEmbed] });
     }
   } catch (err) {
     console.error('Error saat menangani tombol musik:', err);

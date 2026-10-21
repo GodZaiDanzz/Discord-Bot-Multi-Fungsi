@@ -1,4 +1,4 @@
-const { SlashCommandBuilder } = require('discord.js');
+const { SlashCommandBuilder, EmbedBuilder } = require('discord.js');
 const { is247Enabled } = require('../../utils/premiumManager');
 
 module.exports = {
@@ -13,18 +13,29 @@ module.exports = {
       // Jika tidak ada queue tapi bot ada di voice dan 24/7 tidak aktif, keluar dari voice
       if (!has247 && interaction.guild.members.me?.voice?.channel) {
         interaction.client.distube.voices.leave(interaction.guildId);
-        return interaction.reply('⏹️ Bot keluar dari voice channel.');
+        const exitEmbed = new EmbedBuilder()
+          .setColor(0xED4245)
+          .setDescription(`⏹️ Bot keluar dari voice channel.`);
+        return interaction.reply({ embeds: [exitEmbed] });
       }
       return interaction.reply({ content: '❌ Bot sedang tidak memutar musik!', ephemeral: true });
     }
 
     await queue.stop();
 
-    if (has247) {
-      await interaction.reply('⏹️ Pemutaran musik dihentikan dan antrean dibersihkan. *(Bot tetap standby di voice channel karena mode 24/7 aktif)*');
-    } else {
+    const stopEmbed = new EmbedBuilder()
+      .setColor(0xED4245)
+      .setDescription(
+        `⏹️ Pemutaran musik dihentikan oleh <@${interaction.user.id}>.` +
+        (has247
+          ? '\n> *(Bot tetap standby di voice channel karena mode 24/7 aktif)*'
+          : '\n> *(Antrean dibersihkan dan bot keluar dari voice channel)*')
+      );
+
+    if (!has247) {
       interaction.client.distube.voices.leave(interaction.guildId);
-      await interaction.reply('⏹️ Pemutaran musik dihentikan, antrean dibersihkan, dan bot keluar dari voice channel.');
     }
+
+    await interaction.reply({ embeds: [stopEmbed] });
   },
 };
