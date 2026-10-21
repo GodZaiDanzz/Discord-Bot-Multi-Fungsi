@@ -18,6 +18,7 @@ const CATEGORIES = {
       { name: '/pause', desc: 'Menjeda pemutaran lagu saat ini.' },
       { name: '/resume', desc: 'Melanjutkan lagu yang sedang dijeda.' },
       { name: '/skip', desc: 'Melewati lagu saat ini ke antrean berikutnya.' },
+      { name: '/previous', desc: 'Memutar kembali lagu sebelumnya dari riwayat antrean.' },
       { name: '/stop', desc: 'Menghentikan musik, mengosongkan antrean, dan keluar dari voice channel.' },
       { name: '/queue', desc: 'Melihat daftar urutan lagu yang ada di antrean.' },
       { name: '/nowplaying', desc: 'Melihat detail lagu yang sedang diputar lengkap dengan visual progress bar.' },
@@ -149,8 +150,8 @@ module.exports = {
         )
         .addFields(
           {
-            name: '🎵 Pemutar Musik & Voice (9 Perintah)',
-            value: '`/play`, `/pause`, `/resume`, `/skip`, `/stop`, `/queue`, `/nowplaying`, `/volume`, `/247`',
+            name: '🎵 Pemutar Musik & Voice (10 Perintah)',
+            value: '`/play`, `/pause`, `/resume`, `/skip`, `/previous`, `/stop`, `/queue`, `/nowplaying`, `/volume`, `/247`',
             inline: false,
           },
           {
@@ -180,7 +181,7 @@ module.exports = {
           }
         )
         .setFooter({
-          text: `Total: 27 Perintah Aktif • Melayani ${interaction.client.guilds.cache.size} Server`,
+          text: `Total: 28 Perintah Aktif • Melayani ${interaction.client.guilds.cache.size} Server`,
           iconURL: interaction.user.displayAvatarURL(),
         })
         .setTimestamp();

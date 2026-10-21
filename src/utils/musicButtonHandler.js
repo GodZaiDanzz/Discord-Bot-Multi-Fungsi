@@ -2,10 +2,15 @@ const { ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags, EmbedBuilder
 const { is247Enabled } = require('./premiumManager');
 
 /**
- * Membuat ActionRow berisi tombol kontrol musik (Pause/Resume, Skip, Stop)
+ * Membuat ActionRow berisi tombol kontrol musik (Kembali, Pause/Resume, Skip, Stop)
  */
 function createMusicButtons(isPaused = false) {
   return new ActionRowBuilder().addComponents(
+    new ButtonBuilder()
+      .setCustomId('music_previous')
+      .setLabel('Kembali')
+      .setEmoji('⏮️')
+      .setStyle(ButtonStyle.Secondary),
     new ButtonBuilder()
       .setCustomId('music_pause')
       .setLabel(isPaused ? 'Resume' : 'Pause')
@@ -57,6 +62,22 @@ async function handleMusicButton(interaction) {
   }
 
   try {
+    if (customId === 'music_previous') {
+      if (!queue.previousSongs?.length && queue.repeatMode !== 2) {
+        return interaction.reply({
+          content: '⚠️ Tidak ada lagu sebelumnya dalam antrean riwayat pemutaran!',
+          flags: MessageFlags.Ephemeral,
+        });
+      }
+
+      await queue.previous();
+      const prevEmbed = new EmbedBuilder()
+        .setColor(0x2B2D31)
+        .setDescription(`⏮️ Memutar kembali lagu sebelumnya oleh <@${interaction.user.id}>.`);
+
+      return interaction.reply({ embeds: [prevEmbed] });
+    }
+
     if (customId === 'music_pause') {
       if (queue.paused) {
         queue.resume();
