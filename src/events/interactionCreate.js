@@ -1,8 +1,17 @@
 const { Events } = require('discord.js');
+const { handleAnonymousInteraction } = require('../utils/anonymousManager');
 
 module.exports = {
   name: Events.InteractionCreate,
   async execute(interaction) {
+    // Tangani tombol dan modal balasan pesan anonim
+    if (
+      (interaction.isButton() && interaction.customId.startsWith('reply_anon_')) ||
+      (interaction.isModalSubmit() && interaction.customId.startsWith('modal_anon_reply_'))
+    ) {
+      return handleAnonymousInteraction(interaction);
+    }
+
     if (!interaction.isChatInputCommand()) return;
 
     const command = interaction.client.commands.get(interaction.commandName);
