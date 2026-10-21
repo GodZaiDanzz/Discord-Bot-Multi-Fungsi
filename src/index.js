@@ -24,12 +24,9 @@ client.distube = new DisTube(client, {
     path: require('ffmpeg-static'),
   },
   plugins: [
-    new SpotifyPlugin({
-      api: {
-        clientId: process.env.SPOTIFY_CLIENT_ID,
-        clientSecret: process.env.SPOTIFY_CLIENT_SECRET,
-      },
-    }),
+    // Gunakan SpotifyPlugin tanpa kredensial API agar memanfaatkan scraper spotify-url-info
+    // Ini menghindari error 403 (Spotify Web API mewajibkan akun developer berlangganan Spotify Premium)
+    new SpotifyPlugin(),
     new CustomYtDlpPlugin(),
     new SoundCloudPlugin(),
     new DeezerPlugin(),

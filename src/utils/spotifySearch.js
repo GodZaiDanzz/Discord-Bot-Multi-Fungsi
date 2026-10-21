@@ -4,11 +4,15 @@
 
 let cachedToken = null;
 let tokenExpiresAt = 0;
+let isSpotifyApiRestricted = false;
+let restrictionLogged = false;
 
 /**
  * Mengambil Access Token dari Spotify Web API menggunakan Client Credentials
  */
 async function getSpotifyAccessToken() {
+  if (isSpotifyApiRestricted) return null;
+
   const clientId = process.env.SPOTIFY_CLIENT_ID;
   const clientSecret = process.env.SPOTIFY_CLIENT_SECRET;
 
@@ -43,7 +47,7 @@ async function getSpotifyAccessToken() {
  * @returns {Promise<string|null>} URL Spotify track atau null jika tidak ditemukan / tidak ada kredensial
  */
 async function searchSpotifyTrack(query) {
-  if (!query || query.startsWith('http')) return null;
+  if (!query || query.startsWith('http') || isSpotifyApiRestricted) return null;
 
   try {
     const token = await getSpotifyAccessToken();
@@ -58,7 +62,16 @@ async function searchSpotifyTrack(query) {
       }
     );
 
-    if (!res.ok) return null;
+    if (!res.ok) {
+      if (res.status === 403) {
+        isSpotifyApiRestricted = true;
+        if (!restrictionLogged) {
+          restrictionLogged = true;
+          console.warn('[Spotify API] ℹ️ Akun Spotify Developer belum memiliki langganan Spotify Premium (kebijakan baru Spotify API). Pencarian teks otomatis dialihkan ke YouTube & SoundCloud.');
+        }
+      }
+      return null;
+    }
     const data = await res.json();
     const track = data.tracks?.items?.[0];
 
