@@ -1,3 +1,56 @@
 {
-  "users": {}
+  "users": {
+    "720608292426088550": {
+      "userId": "720608292426088550",
+      "username": ".godzdnzz",
+      "displayName": "zaidan",
+      "avatarUrl": "https://cdn.discordapp.com/avatars/720608292426088550/29541261de06091f0f572d4e5b35f2d3.png?size=256",
+      "totalListenTime": 162,
+      "servers": {
+        "1051818458658127962": {
+          "name": "AETERNUM",
+          "listenTime": 162
+        }
+      },
+      "tracks": {
+        "Peterpan_Semua Tentang Kita": {
+          "title": "Peterpan_Semua Tentang Kita",
+          "listenTime": 162,
+          "playCount": 1
+        }
+      },
+      "friends": {
+        "873617545700184124": {
+          "name": "d",
+          "listenTime": 162
+        }
+      }
+    },
+    "873617545700184124": {
+      "userId": "873617545700184124",
+      "username": "dhyyy__",
+      "displayName": "d",
+      "avatarUrl": "https://cdn.discordapp.com/avatars/873617545700184124/9ac312a2690fad0ed49ef0b4cd90a99b.png?size=256",
+      "totalListenTime": 162,
+      "servers": {
+        "1051818458658127962": {
+          "name": "AETERNUM",
+          "listenTime": 162
+        }
+      },
+      "tracks": {
+        "Peterpan_Semua Tentang Kita": {
+          "title": "Peterpan_Semua Tentang Kita",
+          "listenTime": 162,
+          "playCount": 1
+        }
+      },
+      "friends": {
+        "720608292426088550": {
+          "name": "zaidan",
+          "listenTime": 162
+        }
+      }
+    }
+  }
 }
