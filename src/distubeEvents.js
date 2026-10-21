@@ -2,15 +2,97 @@ const { EmbedBuilder } = require('discord.js');
 const { is247Enabled } = require('./utils/premiumManager');
 const { createMusicButtons } = require('./utils/musicButtonHandler');
 
+/**
+ * Membuat Embed untuk Daftar Antrean Musik (Queue)
+ */
+function buildQueueEmbed(queue) {
+  const currentSong = queue.songs[0];
+  const upcoming = queue.songs.slice(1);
+
+  let desc = '';
+  if (currentSong) {
+    const artist = currentSong.uploader?.name;
+    const title = currentSong.name;
+    const currentName =
+      artist && !title.toLowerCase().includes(artist.toLowerCase())
+        ? `${title} by ${artist}`
+        : title;
+
+    desc += `🎶 **Sedang Memutar:**\n[**${currentName}**](${currentSong.url}) \`[${currentSong.formattedDuration}]\` • Diminta oleh ${currentSong.user}\n\n`;
+  }
+
+  if (upcoming.length > 0) {
+    desc += `📋 **Antrean Berikutnya (${upcoming.length} lagu):**\n`;
+    const limit = 8;
+    const list = upcoming.slice(0, limit);
+    list.forEach((s, i) => {
+      const a = s.uploader?.name;
+      const t = s.name;
+      const name = a && !t.toLowerCase().includes(a.toLowerCase()) ? `${t} by ${a}` : t;
+      desc += `\`${i + 1}.\` [${name}](${s.url}) \`[${s.formattedDuration}]\` • ${s.user}\n`;
+    });
+
+    if (upcoming.length > limit) {
+      desc += `\n*...dan ${upcoming.length - limit} lagu lainnya dalam antrean.*`;
+    }
+  } else {
+    desc += `📋 **Antrean Berikutnya:**\n*Belum ada lagu berikutnya di dalam antrean.*`;
+  }
+
+  return new EmbedBuilder()
+    .setColor(0x5865F2)
+    .setTitle('📜 Daftar Antrean Musik')
+    .setDescription(desc)
+    .setFooter({
+      text: `Total: ${queue.songs.length} Lagu • Total Durasi: ${queue.formattedDuration} • Loop: ${queue.repeatMode ? (queue.repeatMode === 2 ? 'Queue' : 'Song') : 'Off'}`,
+    })
+    .setTimestamp();
+}
+
+/**
+ * Mengirim atau meng-edit pesan Embed Antrean Musik (Queue Message)
+ */
+async function updateQueueMessage(distube, queue) {
+  if (!queue.textChannel) return null;
+
+  const queueEmbed = buildQueueEmbed(queue);
+  const existingQueueMsg = distube.queueMessages.get(queue.id);
+
+  if (existingQueueMsg && existingQueueMsg.channelId === queue.textChannel.id) {
+    try {
+      await existingQueueMsg.edit({ embeds: [queueEmbed] });
+      return existingQueueMsg;
+    } catch (e) {
+      distube.queueMessages.delete(queue.id);
+    }
+  }
+
+  // Jika belum ada atau terhapus, kirim pesan antrean baru
+  try {
+    const qMsg = await queue.textChannel.send({ embeds: [queueEmbed] });
+    distube.queueMessages.set(queue.id, qMsg);
+    return qMsg;
+  } catch (err) {
+    console.error('Gagal mengirim pesan antrean:', err);
+    return null;
+  }
+}
+
 module.exports = (distube) => {
-  // Map untuk menyimpan pesan Now Playing per guild agar dapat di-edit secara dinamis (Zero Spam)
+  // Inisialisasi Map penyimpanan pesan Queue dan Now Playing
+  if (!distube.queueMessages) {
+    distube.queueMessages = new Map();
+  }
   if (!distube.nowPlayingMessages) {
     distube.nowPlayingMessages = new Map();
   }
 
   distube
     .on('playSong', async (queue, song) => {
-      // Format judul: jika ada artis dan belum tertulis di judul, sertakan "by <Artis>"
+      // 1. Tampilkan / Edit pesan Daftar Antrean (Queue Embed) terlebih dahulu di atas
+      await updateQueueMessage(distube, queue);
+
+      // 2. Format judul: jika ada artis dan belum tertulis di judul, sertakan "by <Artis>"
       const artist = song.uploader?.name;
       const title = song.name;
       let displayName = title;
@@ -18,28 +100,26 @@ module.exports = (distube) => {
         displayName = `${title} by ${artist}`;
       }
 
-      // Tampilan simpel sesuai permintaan user
+      // Tampilan simpel Started Playing sesuai permintaan user
       const embed = new EmbedBuilder()
         .setColor(0x2B2D31)
         .setDescription(`🎶 Started playing [**${displayName}**](${song.url})`);
 
       const buttonsRow = createMusicButtons(Boolean(queue.paused));
 
-      // Cek apakah sudah ada pesan Now Playing sebelumnya di guild ini
-      const existingMsg = distube.nowPlayingMessages.get(queue.id);
+      // 3. Tampilkan / Edit pesan Started Playing di bawah pesan antrean
+      const existingNpMsg = distube.nowPlayingMessages.get(queue.id);
       let edited = false;
 
-      if (existingMsg && existingMsg.channelId === queue.textChannel?.id) {
+      if (existingNpMsg && existingNpMsg.channelId === queue.textChannel?.id) {
         try {
-          await existingMsg.edit({ embeds: [embed], components: [buttonsRow] });
+          await existingNpMsg.edit({ embeds: [embed], components: [buttonsRow] });
           edited = true;
         } catch (err) {
-          // Jika pesan telah dihapus oleh member/bot, tandai false agar mengirim pesan baru
           edited = false;
         }
       }
 
-      // Jika belum ada pesan atau pesan lama terhapus, kirim pesan baru dan simpan
       if (!edited && queue.textChannel) {
         try {
           const newMsg = await queue.textChannel.send({ embeds: [embed], components: [buttonsRow] });
@@ -50,49 +130,12 @@ module.exports = (distube) => {
       }
     })
     .on('addSong', async (queue, song) => {
-      const embed = new EmbedBuilder()
-        .setColor(0x00FF88)
-        .setTitle('➕ Ditambahkan ke Antrean')
-        .setDescription(`[**${song.name}**](${song.url})`)
-        .setThumbnail(song.thumbnail || null)
-        .addFields(
-          { name: '⏱️ Durasi', value: `\`${song.formattedDuration}\``, inline: true },
-          { name: '🔢 Posisi Antrean', value: `#${queue.songs.length}`, inline: true },
-          { name: '👤 Diminta oleh', value: `${song.user}`, inline: true }
-        )
-        .setTimestamp();
-
-      if (queue.textChannel) {
-        try {
-          const msg = await queue.textChannel.send({ embeds: [embed] });
-          // Auto-delete pesan notifikasi addSong setelah 6 detik agar chat tetap bersih
-          setTimeout(() => msg.delete().catch(() => null), 6000);
-        } catch (err) {
-          console.error(err);
-        }
-      }
+      // Otomatis edit Embed Queue yang ada di atas tanpa mengirim pesan baru!
+      await updateQueueMessage(distube, queue);
     })
     .on('addList', async (queue, playlist) => {
-      const embed = new EmbedBuilder()
-        .setColor(0xFFA500)
-        .setTitle('📑 Playlist Ditambahkan')
-        .setDescription(`[**${playlist.name}**](${playlist.url})`)
-        .addFields(
-          { name: '🎵 Total Lagu', value: `${playlist.songs.length} lagu`, inline: true },
-          { name: '⏱️ Total Durasi', value: `\`${playlist.formattedDuration}\``, inline: true },
-          { name: '👤 Diminta oleh', value: `${playlist.user}`, inline: true }
-        )
-        .setTimestamp();
-
-      if (queue.textChannel) {
-        try {
-          const msg = await queue.textChannel.send({ embeds: [embed] });
-          // Auto-delete notifikasi playlist setelah 8 detik agar chat rapi
-          setTimeout(() => msg.delete().catch(() => null), 8000);
-        } catch (err) {
-          console.error(err);
-        }
-      }
+      // Otomatis edit Embed Queue yang ada di atas tanpa mengirim pesan baru!
+      await updateQueueMessage(distube, queue);
     })
     .on('error', (error, queue, song) => {
       console.error('DisTube Error:', error);
@@ -112,11 +155,17 @@ module.exports = (distube) => {
         return;
       }
 
+      // Hapus pesan queue jika ada
+      const qMsg = distube.queueMessages?.get(queue.id);
+      if (qMsg) {
+        qMsg.delete().catch(() => null);
+        distube.queueMessages.delete(queue.id);
+      }
+
       const emptyEmbed = new EmbedBuilder()
         .setColor(0xED4245)
         .setDescription('👋 Voice channel kosong, bot keluar dari channel.\n> *(Aktifkan `/247` untuk standby terus-menerus)*');
 
-      // Edit pesan Now Playing yang ada alih-alih spam pesan baru
       const existingMsg = distube.nowPlayingMessages?.get(queue.id);
       if (existingMsg) {
         try {
@@ -134,6 +183,14 @@ module.exports = (distube) => {
     })
     .on('finish', async (queue) => {
       const has247 = is247Enabled(queue.id);
+
+      // Hapus pesan queue saat antrean selesai
+      const qMsg = distube.queueMessages?.get(queue.id);
+      if (qMsg) {
+        qMsg.delete().catch(() => null);
+        distube.queueMessages.delete(queue.id);
+      }
+
       const finishEmbed = new EmbedBuilder()
         .setColor(0x2B2D31)
         .setDescription(
@@ -141,7 +198,6 @@ module.exports = (distube) => {
           (has247 ? '\n> *(Bot tetap standby 24/7 di voice channel)*' : '')
         );
 
-      // Edit pesan Now Playing yang ada alih-alih spam pesan baru
       const existingMsg = distube.nowPlayingMessages?.get(queue.id);
       if (existingMsg) {
         try {
@@ -159,6 +215,14 @@ module.exports = (distube) => {
     })
     .on('disconnect', (queue) => {
       console.log('Bot terputus dari voice channel.');
+      const qMsg = distube.queueMessages?.get(queue.id);
+      if (qMsg) {
+        qMsg.delete().catch(() => null);
+        distube.queueMessages.delete(queue.id);
+      }
       distube.nowPlayingMessages?.delete(queue.id);
     });
 };
+
+module.exports.buildQueueEmbed = buildQueueEmbed;
+module.exports.updateQueueMessage = updateQueueMessage;

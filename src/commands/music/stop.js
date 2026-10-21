@@ -32,6 +32,13 @@ module.exports = {
           : '\n> *(Antrean dibersihkan dan bot keluar dari voice channel)*')
       );
 
+    // Hapus pesan queue jika ada
+    const qMsg = interaction.client.distube.queueMessages?.get(interaction.guildId);
+    if (qMsg) {
+      qMsg.delete().catch(() => null);
+      interaction.client.distube.queueMessages.delete(interaction.guildId);
+    }
+
     const existingMsg = interaction.client.distube.nowPlayingMessages?.get(interaction.guildId);
     if (existingMsg) {
       try {

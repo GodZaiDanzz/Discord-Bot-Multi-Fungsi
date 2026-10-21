@@ -102,6 +102,13 @@ async function handleMusicButton(interaction) {
       await queue.stop();
       const has247 = is247Enabled(guild.id);
 
+      // Hapus pesan queue jika ada
+      const qMsg = client.distube.queueMessages?.get(guild.id);
+      if (qMsg) {
+        qMsg.delete().catch(() => null);
+        client.distube.queueMessages.delete(guild.id);
+      }
+
       client.distube.nowPlayingMessages?.delete(guild.id);
 
       const stopEmbed = new EmbedBuilder()

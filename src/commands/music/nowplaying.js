@@ -11,6 +11,8 @@ module.exports = {
       return interaction.reply({ content: '❌ Tidak ada lagu yang sedang diputar saat ini!', ephemeral: true });
     }
 
+    await interaction.deferReply();
+
     const song = queue.songs[0];
 
     // Buat visual progress bar
@@ -34,6 +36,6 @@ module.exports = {
       .setFooter({ text: `Status: ${queue.paused ? 'Dijeda ⏸️' : 'Memutar ▶️'}` })
       .setTimestamp();
 
-    await interaction.reply({ embeds: [embed] });
+    await interaction.editReply({ embeds: [embed] });
   },
 };
