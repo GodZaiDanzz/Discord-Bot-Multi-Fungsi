@@ -82,11 +82,11 @@ module.exports = {
       .setFooter({ text: `Pemain: ${interaction.user.tag}` })
       .setTimestamp();
 
-    const response = await interaction.reply({
+    await interaction.reply({
       embeds: [embed],
       components: [row],
-      fetchReply: true,
     });
+    const response = await interaction.fetchReply();
 
     const collector = response.createMessageComponentCollector({
       componentType: ComponentType.Button,

@@ -44,11 +44,11 @@ module.exports = {
         .setTimestamp();
     };
 
-    const reply = await interaction.reply({
+    await interaction.reply({
       embeds: [generateEmbed()],
       components: [row],
-      fetchReply: true,
     });
+    const reply = await interaction.fetchReply();
 
     const collector = reply.createMessageComponentCollector({
       componentType: ComponentType.Button,
