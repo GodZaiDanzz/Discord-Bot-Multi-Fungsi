@@ -27,12 +27,21 @@ const rest = new REST().setToken(process.env.DISCORD_TOKEN);
   try {
     console.log(`🚀 Mulai mendaftarkan ${commands.length} application (/) commands...`);
 
-    const data = await rest.put(
+    // 1. Jika ada GUILD_ID di .env, daftarkan langsung ke server agar instan muncul (0 detik delay)
+    if (process.env.GUILD_ID) {
+      const guildData = await rest.put(
+        Routes.applicationGuildCommands(process.env.CLIENT_ID, process.env.GUILD_ID),
+        { body: commands }
+      );
+      console.log(`⚡ [INSTAN] Berhasil mendaftarkan ${guildData.length} commands ke Server (Guild ID: ${process.env.GUILD_ID})!`);
+    }
+
+    // 2. Daftarkan juga secara global untuk semua server
+    const globalData = await rest.put(
       Routes.applicationCommands(process.env.CLIENT_ID),
       { body: commands }
     );
-
-    console.log(`✅ Berhasil mendaftarkan ${data.length} application (/) commands secara global!`);
+    console.log(`🌐 [GLOBAL] Berhasil mendaftarkan ${globalData.length} commands secara global!`);
   } catch (error) {
     console.error('❌ Terjadi kesalahan saat deploy commands:', error);
   }
