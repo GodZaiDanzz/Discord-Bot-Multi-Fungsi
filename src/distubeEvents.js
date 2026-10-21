@@ -53,10 +53,12 @@ module.exports = (distube) => {
         queue.textChannel.send({ embeds: [embed] }).catch(console.error);
       }
     })
-    .on('error', (channel, error) => {
+    .on('error', (error, queue, song) => {
       console.error('DisTube Error:', error);
-      if (channel) {
-        channel.send(`⚠️ Terjadi kesalahan saat memutar lagu: \`${error.message.slice(0, 200)}\``).catch(console.error);
+      const textChannel = queue?.textChannel;
+      if (textChannel) {
+        const errorMsg = error?.message ? error.message.slice(0, 200) : String(error);
+        textChannel.send(`⚠️ Terjadi kesalahan saat memutar lagu: \`${errorMsg}\``).catch(console.error);
       }
     })
     .on('empty', (queue) => {

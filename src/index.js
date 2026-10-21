@@ -3,11 +3,11 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { Client, Collection, GatewayIntentBits } = require('discord.js');
 const { DisTube } = require('distube');
-const { YouTubePlugin } = require('@distube/youtube');
 const { SpotifyPlugin } = require('@distube/spotify');
 const { SoundCloudPlugin } = require('@distube/soundcloud');
 const { DeezerPlugin } = require('@distube/deezer');
 const { DirectLinkPlugin } = require('@distube/direct-link');
+const { CustomYtDlpPlugin } = require('./plugins/ytDlpPlugin');
 const distubeEvents = require('./distubeEvents');
 
 // Inisialisasi client Discord
@@ -24,11 +24,11 @@ client.distube = new DisTube(client, {
     path: require('ffmpeg-static'),
   },
   plugins: [
-    new YouTubePlugin(),
     new SpotifyPlugin(),
     new SoundCloudPlugin(),
     new DeezerPlugin(),
     new DirectLinkPlugin(),
+    new CustomYtDlpPlugin(),
   ],
   emitNewSongOnly: true,
 });
