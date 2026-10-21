@@ -93,27 +93,27 @@ function getUserStats(userId, userObj = null) {
     };
   }
 
-  // Format Top Servers
+  // Format Top Servers (Maksimal 5)
   const topServers = Object.entries(userStats.servers || {})
     .map(([id, s]) => ({ id, name: s.name, listenTime: s.listenTime || 0 }))
     .sort((a, b) => b.listenTime - a.listenTime)
-    .slice(0, 3)
+    .slice(0, 5)
     .map((s) => ({
       name: s.name,
       formattedTime: formatDuration(s.listenTime),
     }));
 
-  // Format Top Friends
+  // Format Top Friends (Maksimal 5)
   const topFriends = Object.entries(userStats.friends || {})
     .map(([id, f]) => ({ id, name: f.name || f.username || 'Friend', listenTime: f.listenTime || 0 }))
     .sort((a, b) => b.listenTime - a.listenTime)
-    .slice(0, 3)
+    .slice(0, 5)
     .map((f) => ({
       name: f.name,
       formattedTime: formatDuration(f.listenTime),
     }));
 
-  // Format Top Tracks
+  // Format Top Tracks (Maksimal 10)
   const topTracks = Object.entries(userStats.tracks || {})
     .map(([id, t]) => ({
       id,
@@ -122,7 +122,7 @@ function getUserStats(userId, userObj = null) {
       playCount: t.playCount || 0,
     }))
     .sort((a, b) => b.listenTime - a.listenTime)
-    .slice(0, 3)
+    .slice(0, 10)
     .map((t) => ({
       title: t.title,
       formattedTime: formatDuration(t.listenTime),

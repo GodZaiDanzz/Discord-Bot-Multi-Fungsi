@@ -146,8 +146,8 @@ function drawSoundCloudIcon(ctx, x, y, size) {
  * @returns {Promise<Buffer>} Buffer PNG
  */
 async function generateMusicProfileCard(statsData, botName = 'WEIRD MUSIC') {
-  const width = 1050;
-  const height = 660;
+  const width = 1080;
+  const height = 750;
   const canvas = createCanvas(width, height);
   const ctx = canvas.getContext('2d');
 
@@ -162,13 +162,13 @@ async function generateMusicProfileCard(statsData, botName = 'WEIRD MUSIC') {
   // 2. Notasi musik watermark
   drawMusicBackgroundWatermark(ctx, width, height);
 
-  // 3. Top-Right Badge (e.g. JOCKIE MUSIC / WEIRD MUSIC)
+  // 3. Top-Right Badge (e.g. WEIRD TECHNOLOGY MUSIC)
   const badgeText = botName.toUpperCase();
   ctx.font = 'bold 15px sans-serif';
   const badgeWidth = ctx.measureText(badgeText).width + 36;
   const badgeHeight = 38;
-  const badgeX = width - badgeWidth - 36;
-  const badgeY = 0; // Menempel dari atas seperti di gambar
+  const badgeX = width - badgeWidth - 40;
+  const badgeY = 0;
 
   ctx.fillStyle = '#781f2b';
   roundRect(ctx, badgeX, badgeY, badgeWidth, badgeHeight, 6);
@@ -180,9 +180,9 @@ async function generateMusicProfileCard(statsData, botName = 'WEIRD MUSIC') {
   ctx.fillText(badgeText, badgeX + badgeWidth / 2, badgeY + badgeHeight / 2);
 
   // 4. User Avatar
-  const avatarSize = 135;
-  const avatarX = 40;
-  const avatarY = 40;
+  const avatarSize = 125;
+  const avatarX = 45;
+  const avatarY = 35;
 
   ctx.save();
   // Border Lingkaran Avatar
@@ -202,7 +202,6 @@ async function generateMusicProfileCard(statsData, botName = 'WEIRD MUSIC') {
       const avatarImg = await loadImage(statsData.avatarUrl);
       ctx.drawImage(avatarImg, avatarX, avatarY, avatarSize, avatarSize);
     } catch (e) {
-      // Fallback warna jika avatar gagal di-load
       ctx.fillStyle = '#4a1b22';
       ctx.fillRect(avatarX, avatarY, avatarSize, avatarSize);
       ctx.fillStyle = '#FFFFFF';
@@ -226,10 +225,10 @@ async function generateMusicProfileCard(statsData, botName = 'WEIRD MUSIC') {
   ctx.fillStyle = '#FFFFFF';
   ctx.font = 'bold 36px sans-serif';
   const displayName = truncateText(ctx, statsData.username, 550);
-  ctx.fillText(displayName, textX, avatarY + 28);
+  ctx.fillText(displayName, textX, avatarY + 24);
 
   // Platform Badges (Spotify, Equalizer, SoundCloud)
-  const iconY = avatarY + 80;
+  const iconY = avatarY + 76;
   const iconSize = 26;
   drawSpotifyIcon(ctx, textX, iconY, iconSize);
   drawEqualizerIcon(ctx, textX + 36, iconY, iconSize);
@@ -240,49 +239,58 @@ async function generateMusicProfileCard(statsData, botName = 'WEIRD MUSIC') {
   const cardBorder = 'rgba(255, 255, 255, 0.04)';
   const cardRadius = 14;
 
-  const topRowY = 210;
-  const colWidth = 470;
-  const colHeight = 175;
-  const leftColX = 40;
-  const rightColX = width - colWidth - 40;
+  const topRowY = 185;
+  const colWidth = 480;
+  const colHeight = 240;
+  const leftColX = 45;
+  const rightColX = width - colWidth - 45;
 
   // Helper untuk menggambar sebuah Item List (Rank Badge + Durasi + Nama)
-  function renderListItem(x, y, rank, duration, name, maxNameWidth) {
-    // Kotak Rank Number
-    const rankSize = 26;
+  function renderListItem(x, y, rank, item, maxNameWidth) {
+    const rankSize = 24;
     const isFirst = rank === 1;
-    if (isFirst) {
+    const hasData = Boolean(item && item.name !== undefined ? item.name : item?.title);
+
+    // Kotak Rank Number
+    if (isFirst && hasData) {
       ctx.fillStyle = '#7a202c';
       roundRect(ctx, x, y, rankSize, rankSize, 5);
       ctx.fill();
       ctx.fillStyle = '#FFFFFF';
     } else {
-      ctx.fillStyle = '#B09DA0';
+      ctx.fillStyle = hasData ? '#C4B5B8' : '#553a40';
     }
 
-    ctx.font = 'bold 15px sans-serif';
+    ctx.font = 'bold 14px sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(String(rank), x + rankSize / 2, y + rankSize / 2);
 
     // Teks Durasi (Tebal) & Nama
-    const textStartX = x + rankSize + 14;
+    const textStartX = x + rankSize + 12;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
 
-    ctx.fillStyle = '#FFFFFF';
-    ctx.font = 'bold 17px sans-serif';
-    const durText = duration ? `${duration} • ` : '0s • ';
-    ctx.fillText(durText, textStartX, y + rankSize / 2);
+    if (hasData) {
+      const durText = item.formattedTime ? `${item.formattedTime} • ` : '';
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = 'bold 16px sans-serif';
+      ctx.fillText(durText, textStartX, y + rankSize / 2);
 
-    const durWidth = ctx.measureText(durText).width;
-    ctx.fillStyle = '#F0E6E8';
-    ctx.font = 'bold 17px sans-serif';
-    const truncatedName = truncateText(ctx, name || 'Tidak ada data', maxNameWidth - durWidth);
-    ctx.fillText(truncatedName, textStartX + durWidth, y + rankSize / 2);
+      const durWidth = ctx.measureText(durText).width;
+      ctx.fillStyle = '#F0E6E8';
+      ctx.font = 'bold 16px sans-serif';
+      const rawTitle = item.name || item.title || '';
+      const truncatedName = truncateText(ctx, rawTitle, maxNameWidth - durWidth);
+      ctx.fillText(truncatedName, textStartX + durWidth, y + rankSize / 2);
+    } else {
+      ctx.fillStyle = '#553a40';
+      ctx.font = 'bold 16px sans-serif';
+      ctx.fillText('—', textStartX, y + rankSize / 2);
+    }
   }
 
-  // --- KOTAK 1: TOP SERVERS ---
+  // --- KOTAK 1: TOP SERVERS (Top 5) ---
   ctx.fillStyle = cardBg;
   roundRect(ctx, leftColX, topRowY, colWidth, colHeight, cardRadius);
   ctx.fill();
@@ -294,22 +302,20 @@ async function generateMusicProfileCard(statsData, botName = 'WEIRD MUSIC') {
   ctx.font = 'bold 16px sans-serif';
   ctx.textAlign = 'left';
   ctx.textBaseline = 'top';
-  ctx.fillText('TOP SERVERS', leftColX + 22, topRowY + 18);
+  ctx.fillText('TOP SERVERS', leftColX + 22, topRowY + 16);
 
   const serverList = statsData.topServers || [];
-  for (let i = 0; i < 3; i++) {
-    const item = serverList[i];
+  for (let i = 0; i < 5; i++) {
     renderListItem(
       leftColX + 22,
-      topRowY + 54 + i * 36,
+      topRowY + 46 + i * 36,
       i + 1,
-      item ? item.formattedTime : '-',
-      item ? item.name : 'Belum ada data',
+      serverList[i],
       colWidth - 85
     );
   }
 
-  // --- KOTAK 2: TOP FRIENDS ---
+  // --- KOTAK 2: TOP FRIENDS (Top 5) ---
   ctx.fillStyle = cardBg;
   roundRect(ctx, rightColX, topRowY, colWidth, colHeight, cardRadius);
   ctx.fill();
@@ -321,25 +327,23 @@ async function generateMusicProfileCard(statsData, botName = 'WEIRD MUSIC') {
   ctx.font = 'bold 16px sans-serif';
   ctx.textAlign = 'left';
   ctx.textBaseline = 'top';
-  ctx.fillText('TOP FRIENDS', rightColX + 22, topRowY + 18);
+  ctx.fillText('TOP FRIENDS', rightColX + 22, topRowY + 16);
 
   const friendsList = statsData.topFriends || [];
-  for (let i = 0; i < 3; i++) {
-    const item = friendsList[i];
+  for (let i = 0; i < 5; i++) {
     renderListItem(
       rightColX + 22,
-      topRowY + 54 + i * 36,
+      topRowY + 46 + i * 36,
       i + 1,
-      item ? item.formattedTime : '-',
-      item ? item.name : 'Belum ada data',
+      friendsList[i],
       colWidth - 85
     );
   }
 
-  // --- KOTAK 3: TOP TRACKS (Full Width di bawah) ---
-  const bottomRowY = topRowY + colHeight + 25;
-  const bottomWidth = width - 80;
-  const bottomHeight = 190;
+  // --- KOTAK 3: TOP TRACKS (Top 10 dalam 2 Kolom) ---
+  const bottomRowY = topRowY + colHeight + 20;
+  const bottomWidth = width - 90;
+  const bottomHeight = 245;
 
   ctx.fillStyle = cardBg;
   roundRect(ctx, leftColX, bottomRowY, bottomWidth, bottomHeight, cardRadius);
@@ -352,18 +356,31 @@ async function generateMusicProfileCard(statsData, botName = 'WEIRD MUSIC') {
   ctx.font = 'bold 16px sans-serif';
   ctx.textAlign = 'left';
   ctx.textBaseline = 'top';
-  ctx.fillText('TOP TRACKS', leftColX + 22, bottomRowY + 18);
+  ctx.fillText('TOP TRACKS (TOP 10)', leftColX + 22, bottomRowY + 16);
 
   const trackList = statsData.topTracks || [];
-  for (let i = 0; i < 3; i++) {
-    const item = trackList[i];
+  const trackColWidth = (bottomWidth - 65) / 2; // Lebar masing-masing kolom track
+  const col2StartX = leftColX + 22 + trackColWidth + 20;
+
+  // Kolom Kiri: Peringkat 1 - 5
+  for (let i = 0; i < 5; i++) {
     renderListItem(
       leftColX + 22,
-      bottomRowY + 56 + i * 38,
+      bottomRowY + 48 + i * 36,
       i + 1,
-      item ? item.formattedTime : '-',
-      item ? item.title : 'Belum ada data lagu',
-      bottomWidth - 85
+      trackList[i],
+      trackColWidth - 45
+    );
+  }
+
+  // Kolom Kanan: Peringkat 6 - 10
+  for (let i = 0; i < 5; i++) {
+    renderListItem(
+      col2StartX,
+      bottomRowY + 48 + i * 36,
+      i + 6,
+      trackList[i + 5],
+      trackColWidth - 45
     );
   }
 
