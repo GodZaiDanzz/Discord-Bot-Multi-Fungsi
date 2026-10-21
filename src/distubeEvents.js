@@ -1,6 +1,7 @@
 const { EmbedBuilder } = require('discord.js');
 const { is247Enabled } = require('./utils/premiumManager');
 const { createMusicButtons } = require('./utils/musicButtonHandler');
+const { recordPlayback } = require('./utils/musicStatsManager');
 
 /**
  * Membuat Embed untuk Daftar Antrean Musik (Queue)
@@ -208,6 +209,14 @@ module.exports = (distube) => {
 
   distube
     .on('playSong', async (queue, song) => {
+      // Catat waktu mendengarkan untuk lagu sebelumnya jika berganti langsung
+      if (queue._songStartTime && queue._currentSong) {
+        const playedSec = Math.round((Date.now() - queue._songStartTime) / 1000);
+        recordPlayback(queue._currentSong, queue, playedSec);
+      }
+      queue._songStartTime = Date.now();
+      queue._currentSong = song;
+
       // 1. Tampilkan / Edit pesan Daftar Antrean (Queue Embed) terlebih dahulu di atas
       await updateQueueMessage(distube, queue);
 
@@ -303,6 +312,14 @@ module.exports = (distube) => {
         return;
       }
 
+      // Rekam waktu lagu jika terputus
+      if (queue._songStartTime && queue._currentSong) {
+        const playedSec = Math.round((Date.now() - queue._songStartTime) / 1000);
+        recordPlayback(queue._currentSong, queue, playedSec);
+        queue._songStartTime = null;
+        queue._currentSong = null;
+      }
+
       // Bersihkan pesan antrean
       await cleanupQueueMessages(distube, queue);
 
@@ -325,8 +342,24 @@ module.exports = (distube) => {
         queue.textChannel.send({ embeds: [emptyEmbed] }).catch(console.error);
       }
     })
+    .on('finishSong', (queue, song) => {
+      if (queue._songStartTime) {
+        const playedSec = Math.round((Date.now() - queue._songStartTime) / 1000);
+        recordPlayback(song, queue, playedSec);
+        queue._songStartTime = null;
+        queue._currentSong = null;
+      }
+    })
     .on('finish', async (queue) => {
       const has247 = is247Enabled(queue.id);
+
+      // Rekam waktu lagu terakhir
+      if (queue._songStartTime && queue._currentSong) {
+        const playedSec = Math.round((Date.now() - queue._songStartTime) / 1000);
+        recordPlayback(queue._currentSong, queue, playedSec);
+        queue._songStartTime = null;
+        queue._currentSong = null;
+      }
 
       // Bersihkan pesan antrean saat playback selesai
       await cleanupQueueMessages(distube, queue);
@@ -354,11 +387,23 @@ module.exports = (distube) => {
       }
     })
     .on('deleteQueue', async (queue) => {
+      if (queue._songStartTime && queue._currentSong) {
+        const playedSec = Math.round((Date.now() - queue._songStartTime) / 1000);
+        recordPlayback(queue._currentSong, queue, playedSec);
+        queue._songStartTime = null;
+        queue._currentSong = null;
+      }
       // DisTube menghancurkan antrean
       await cleanupQueueMessages(distube, queue);
     })
     .on('disconnect', async (queue) => {
       console.log('Bot terputus dari voice channel.');
+      if (queue._songStartTime && queue._currentSong) {
+        const playedSec = Math.round((Date.now() - queue._songStartTime) / 1000);
+        recordPlayback(queue._currentSong, queue, playedSec);
+        queue._songStartTime = null;
+        queue._currentSong = null;
+      }
       await cleanupQueueMessages(distube, queue);
       distube.nowPlayingMessages?.delete(queue.id);
     });

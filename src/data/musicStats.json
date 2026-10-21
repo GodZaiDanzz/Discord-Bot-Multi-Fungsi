@@ -1,0 +1,56 @@
+{
+  "users": {
+    "720608292426088550": {
+      "userId": "720608292426088550",
+      "username": "godzdnzz",
+      "displayName": ".godzdnzz",
+      "avatarUrl": "https://cdn.discordapp.com/avatars/720608292426088550/a_avatar.png",
+      "totalListenTime": 1515600,
+      "servers": {
+        "1051818458658127962": {
+          "name": "AETERNUM",
+          "listenTime": 777600
+        },
+        "kanjeng_musiman": {
+          "name": "KANJENG MUSIMAN",
+          "listenTime": 586800
+        },
+        "keluarga_besar_logic": {
+          "name": "KELUARGA BESAR LOGIC",
+          "listenTime": 151200
+        }
+      },
+      "friends": {
+        "unknownuser31011928": {
+          "name": "unknownuser31011928",
+          "listenTime": 496800
+        },
+        "palntfnd": {
+          "name": "palntfnd",
+          "listenTime": 291600
+        },
+        "tryv0n": {
+          "name": "tryv0n",
+          "listenTime": 230400
+        }
+      },
+      "tracks": {
+        "BRAVY YEAR MIX 2025 (Breakbeat Set)": {
+          "title": "BRAVY YEAR MIX 2025 (Breakbeat Set)",
+          "listenTime": 111600,
+          "playCount": 42
+        },
+        "Penyangkalan": {
+          "title": "Penyangkalan",
+          "listenTime": 47820,
+          "playCount": 18
+        },
+        "Maafkan Kami Yang Belum Fasih Mencintai": {
+          "title": "Maafkan Kami Yang Belum Fasih Mencintai",
+          "listenTime": 46860,
+          "playCount": 15
+        }
+      }
+    }
+  }
+}
