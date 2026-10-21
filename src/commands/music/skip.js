@@ -13,11 +13,11 @@ module.exports = {
 
     try {
       const song = await queue.skip();
-      await interaction.reply(`⏭️ Berhasil melewati lagu! Sekarang memutar: **${song.name}**`);
+      await interaction.reply({ content: `⏭️ Berhasil melewati lagu! Sekarang memutar: **${song.name}**`, ephemeral: true });
     } catch (error) {
       // Jika tidak ada lagu lagi dalam antrean
       await queue.stop();
-      await interaction.reply('⏭️ Lagu dilewati! Tidak ada lagu lagi dalam antrean, pemutaran selesai.');
+      await interaction.reply({ content: '⏭️ Lagu dilewati! Tidak ada lagu lagi dalam antrean, pemutaran selesai.', ephemeral: true });
     }
   },
 };

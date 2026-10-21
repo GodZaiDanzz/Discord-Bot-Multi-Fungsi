@@ -37,6 +37,7 @@ module.exports = {
       });
 
       await interaction.editReply(`🔍 Memproses lagu: **${query}**`);
+      setTimeout(() => interaction.deleteReply().catch(() => null), 3500);
     } catch (error) {
       console.error('Error saat menjalankan /play:', error);
       await interaction.editReply(`❌ Gagal memutar lagu: \`${error.message}\``);

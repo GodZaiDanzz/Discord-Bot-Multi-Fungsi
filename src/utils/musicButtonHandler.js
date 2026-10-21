@@ -8,7 +8,7 @@ function createMusicButtons(isPaused = false) {
   return new ActionRowBuilder().addComponents(
     new ButtonBuilder()
       .setCustomId('music_previous')
-      .setLabel('Kembali')
+      .setLabel('Back')
       .setEmoji('⏮️')
       .setStyle(ButtonStyle.Secondary),
     new ButtonBuilder()
@@ -71,11 +71,7 @@ async function handleMusicButton(interaction) {
       }
 
       await queue.previous();
-      const prevEmbed = new EmbedBuilder()
-        .setColor(0x2B2D31)
-        .setDescription(`⏮️ Memutar kembali lagu sebelumnya oleh <@${interaction.user.id}>.`);
-
-      return interaction.reply({ embeds: [prevEmbed] });
+      return await interaction.deferUpdate().catch(() => null);
     }
 
     if (customId === 'music_pause') {
@@ -99,21 +95,14 @@ async function handleMusicButton(interaction) {
       }
 
       await queue.skip();
-      const skipEmbed = new EmbedBuilder()
-        .setColor(0x2B2D31)
-        .setDescription(`⏭️ Lagu dilewati oleh <@${interaction.user.id}>.`);
-
-      return interaction.reply({ embeds: [skipEmbed] });
+      return await interaction.deferUpdate().catch(() => null);
     }
 
     if (customId === 'music_stop') {
       await queue.stop();
       const has247 = is247Enabled(guild.id);
 
-      // Nonaktifkan tombol di pesan pemutaran agar tidak dapat ditekan lagi
-      try {
-        await interaction.message.edit({ components: [] });
-      } catch (e) {}
+      client.distube.nowPlayingMessages?.delete(guild.id);
 
       const stopEmbed = new EmbedBuilder()
         .setColor(0xED4245)
@@ -128,7 +117,7 @@ async function handleMusicButton(interaction) {
         client.distube.voices.leave(guild.id);
       }
 
-      return interaction.reply({ embeds: [stopEmbed] });
+      return await interaction.update({ embeds: [stopEmbed], components: [] });
     }
   } catch (err) {
     console.error('Error saat menangani tombol musik:', err);

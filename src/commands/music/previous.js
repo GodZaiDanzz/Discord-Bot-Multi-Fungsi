@@ -23,11 +23,10 @@ module.exports = {
 
     try {
       const song = await queue.previous();
-      const embed = new EmbedBuilder()
-        .setColor(0x2B2D31)
-        .setDescription(`⏮️ Memutar kembali lagu sebelumnya: [**${song.name}**](${song.url})`);
-
-      await interaction.reply({ embeds: [embed] });
+      await interaction.reply({
+        content: `⏮️ Memutar kembali lagu sebelumnya: **${song.name}**`,
+        flags: MessageFlags.Ephemeral,
+      });
     } catch (error) {
       console.error('Error saat menjalankan /previous:', error);
       await interaction.reply({

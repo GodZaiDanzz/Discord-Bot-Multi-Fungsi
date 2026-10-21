@@ -32,6 +32,23 @@ module.exports = {
           : '\n> *(Antrean dibersihkan dan bot keluar dari voice channel)*')
       );
 
+    const existingMsg = interaction.client.distube.nowPlayingMessages?.get(interaction.guildId);
+    if (existingMsg) {
+      try {
+        await existingMsg.edit({ embeds: [stopEmbed], components: [] });
+        interaction.client.distube.nowPlayingMessages.delete(interaction.guildId);
+        if (!has247) {
+          interaction.client.distube.voices.leave(interaction.guildId);
+        }
+        return interaction.reply({
+          content: '⏹️ Pemutaran musik dihentikan.',
+          ephemeral: true,
+        });
+      } catch (e) {
+        interaction.client.distube.nowPlayingMessages.delete(interaction.guildId);
+      }
+    }
+
     if (!has247) {
       interaction.client.distube.voices.leave(interaction.guildId);
     }
