@@ -1,0 +1,75 @@
+const { EmbedBuilder } = require('discord.js');
+
+module.exports = (distube) => {
+  distube
+    .on('playSong', (queue, song) => {
+      const embed = new EmbedBuilder()
+        .setColor(0x5865F2)
+        .setTitle('🎶 Sedang Memutar')
+        .setDescription(`[**${song.name}**](${song.url})`)
+        .setThumbnail(song.thumbnail || null)
+        .addFields(
+          { name: '⏱️ Durasi', value: `\`${song.formattedDuration}\``, inline: true },
+          { name: '👤 Diminta oleh', value: `${song.user}`, inline: true },
+          { name: '📡 Platform / Artis', value: song.uploader?.name || song.source || 'Tidak diketahui', inline: true }
+        )
+        .setFooter({ text: `Volume: ${queue.volume}% | Loop: ${queue.repeatMode ? (queue.repeatMode === 2 ? 'Semua' : 'Lagu') : 'Mati'}` })
+        .setTimestamp();
+
+      if (queue.textChannel) {
+        queue.textChannel.send({ embeds: [embed] }).catch(console.error);
+      }
+    })
+    .on('addSong', (queue, song) => {
+      const embed = new EmbedBuilder()
+        .setColor(0x00FF88)
+        .setTitle('➕ Ditambahkan ke Antrean')
+        .setDescription(`[**${song.name}**](${song.url})`)
+        .setThumbnail(song.thumbnail || null)
+        .addFields(
+          { name: '⏱️ Durasi', value: `\`${song.formattedDuration}\``, inline: true },
+          { name: '🔢 Posisi Antrean', value: `#${queue.songs.length}`, inline: true },
+          { name: '👤 Diminta oleh', value: `${song.user}`, inline: true }
+        )
+        .setTimestamp();
+
+      if (queue.textChannel) {
+        queue.textChannel.send({ embeds: [embed] }).catch(console.error);
+      }
+    })
+    .on('addList', (queue, playlist) => {
+      const embed = new EmbedBuilder()
+        .setColor(0xFFA500)
+        .setTitle('📑 Playlist Ditambahkan')
+        .setDescription(`[**${playlist.name}**](${playlist.url})`)
+        .addFields(
+          { name: '🎵 Total Lagu', value: `${playlist.songs.length} lagu`, inline: true },
+          { name: '⏱️ Total Durasi', value: `\`${playlist.formattedDuration}\``, inline: true },
+          { name: '👤 Diminta oleh', value: `${playlist.user}`, inline: true }
+        )
+        .setTimestamp();
+
+      if (queue.textChannel) {
+        queue.textChannel.send({ embeds: [embed] }).catch(console.error);
+      }
+    })
+    .on('error', (channel, error) => {
+      console.error('DisTube Error:', error);
+      if (channel) {
+        channel.send(`⚠️ Terjadi kesalahan saat memutar lagu: \`${error.message.slice(0, 200)}\``).catch(console.error);
+      }
+    })
+    .on('empty', (queue) => {
+      if (queue.textChannel) {
+        queue.textChannel.send('👋 Voice channel kosong, bot keluar dari channel.').catch(console.error);
+      }
+    })
+    .on('finish', (queue) => {
+      if (queue.textChannel) {
+        queue.textChannel.send('🏁 Semua lagu dalam antrean telah selesai diputar.').catch(console.error);
+      }
+    })
+    .on('disconnect', (queue) => {
+      console.log('Bot terputus dari voice channel.');
+    });
+};

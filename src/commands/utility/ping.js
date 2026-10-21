@@ -5,7 +5,8 @@ module.exports = {
     .setName('ping')
     .setDescription('Memeriksa latensi dan respon bot'),
   async execute(interaction) {
-    const sent = await interaction.reply({ content: '🏓 Menghitung ping...', fetchReply: true });
+    await interaction.reply({ content: '🏓 Menghitung ping...' });
+    const sent = await interaction.fetchReply();
     const latency = sent.createdTimestamp - interaction.createdTimestamp;
     const apiLatency = Math.round(interaction.client.ws.ping);
 

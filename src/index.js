@@ -2,13 +2,39 @@ require('dotenv').config();
 const fs = require('node:fs');
 const path = require('node:path');
 const { Client, Collection, GatewayIntentBits } = require('discord.js');
+const { DisTube } = require('distube');
+const { YouTubePlugin } = require('@distube/youtube');
+const { SpotifyPlugin } = require('@distube/spotify');
+const { SoundCloudPlugin } = require('@distube/soundcloud');
+const { DeezerPlugin } = require('@distube/deezer');
+const { DirectLinkPlugin } = require('@distube/direct-link');
+const distubeEvents = require('./distubeEvents');
 
 // Inisialisasi client Discord
 const client = new Client({
   intents: [
     GatewayIntentBits.Guilds,
+    GatewayIntentBits.GuildVoiceStates,
   ],
 });
+
+// Inisialisasi DisTube dengan plugin multi-platform
+client.distube = new DisTube(client, {
+  ffmpeg: {
+    path: require('ffmpeg-static'),
+  },
+  plugins: [
+    new YouTubePlugin(),
+    new SpotifyPlugin(),
+    new SoundCloudPlugin(),
+    new DeezerPlugin(),
+    new DirectLinkPlugin(),
+  ],
+  emitNewSongOnly: true,
+});
+
+// Setup DisTube Event Listeners
+distubeEvents(client.distube);
 
 // Setup Commands Collection
 client.commands = new Collection();
