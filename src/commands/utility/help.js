@@ -22,6 +22,7 @@ const CATEGORIES = {
       { name: '/queue', desc: 'Melihat daftar urutan lagu yang ada di antrean.' },
       { name: '/nowplaying', desc: 'Melihat detail lagu yang sedang diputar lengkap dengan visual progress bar.' },
       { name: '/volume <1-100>', desc: 'Mengatur tingkat kenyaringan suara musik bot.' },
+      { name: '/247 [status]', desc: 'Mengaktifkan atau menonaktifkan mode standby 24/7 di voice channel (Fitur Premium & Owner).' },
     ],
   },
   ai: {
@@ -76,6 +77,7 @@ const CATEGORIES = {
       { name: '/ping', desc: 'Cek latensi respon bot dan koneksi Gateway API Discord.' },
       { name: '/server', desc: 'Melihat ringkasan informasi dan statistik server saat ini.' },
       { name: '/user [target]', desc: 'Melihat profil detail akun Discord pengguna.' },
+      { name: '/premium <status|add|remove|list>', desc: 'Cek status lisensi Premium dan pengelolaan hak akses bot (Khusus Owner).' },
       { name: '/help [perintah]', desc: 'Membuka menu panduan interaktif ini atau melihat detail perintah tertentu.' },
     ],
   },
@@ -142,13 +144,13 @@ module.exports = {
         .setDescription(
           `### 🤖 Apa itu ${botUser.username}?\n` +
           `**${botUser.username}** adalah **Bot Discord Multi-Fungsi All-in-One** yang dirancang untuk melengkapi kebutuhan hiburan, produktivitas, dan kenyamanan server Discord Anda!\n\n` +
-          `Dilengkapi teknologi mutakhir mulai dari **Pemutar Musik Multi-Platform** tanpa lag, **Kecerdasan Buatan (Google Gemini AI)**, **Pesan Rahasia Anonim 2 Arah**, **Mini-Games**, hingga alat **Moderasi & Pengingat Otomatis**.\n\n` +
+          `Dilengkapi teknologi mutakhir mulai dari **Pemutar Musik Multi-Platform** tanpa lag, **Standby Voice 24/7 (Premium)**, **Kecerdasan Buatan (Google Gemini AI)**, **Pesan Rahasia Anonim 2 Arah**, **Mini-Games**, hingga alat **Moderasi & Pengingat Otomatis**.\n\n` +
           `---`
         )
         .addFields(
           {
-            name: '🎵 Pemutar Musik (8 Perintah)',
-            value: '`/play`, `/pause`, `/resume`, `/skip`, `/stop`, `/queue`, `/nowplaying`, `/volume`',
+            name: '🎵 Pemutar Musik & Voice (9 Perintah)',
+            value: '`/play`, `/pause`, `/resume`, `/skip`, `/stop`, `/queue`, `/nowplaying`, `/volume`, `/247`',
             inline: false,
           },
           {
@@ -172,13 +174,13 @@ module.exports = {
             inline: false,
           },
           {
-            name: '📊 Utilitas & Info (7 Perintah)',
-            value: '`/remindme`, `/weather`, `/poll`, `/ping`, `/server`, `/user`, `/help`',
+            name: '📊 Utilitas & Lisensi (8 Perintah)',
+            value: '`/remindme`, `/weather`, `/poll`, `/ping`, `/server`, `/user`, `/premium`, `/help`',
             inline: false,
           }
         )
         .setFooter({
-          text: `Total: 25 Perintah Aktif • Melayani ${interaction.client.guilds.cache.size} Server`,
+          text: `Total: 27 Perintah Aktif • Melayani ${interaction.client.guilds.cache.size} Server`,
           iconURL: interaction.user.displayAvatarURL(),
         })
         .setTimestamp();

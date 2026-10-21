@@ -1,4 +1,5 @@
 const { EmbedBuilder } = require('discord.js');
+const { is247Enabled } = require('./utils/premiumManager');
 
 module.exports = (distube) => {
   distube
@@ -62,13 +63,24 @@ module.exports = (distube) => {
       }
     })
     .on('empty', (queue) => {
+      // Jika server mengaktifkan 24/7, jangan keluar dan jangan kirim notif keluar
+      if (is247Enabled(queue.id)) {
+        console.log(`[DisTube] Channel kosong di server ${queue.id}, tetapi 24/7 aktif.`);
+        return;
+      }
+
       if (queue.textChannel) {
-        queue.textChannel.send('👋 Voice channel kosong, bot keluar dari channel.').catch(console.error);
+        queue.textChannel.send('👋 Voice channel kosong, bot keluar dari channel. *(Aktifkan /247 untuk standby terus-menerus)*').catch(console.error);
       }
     })
     .on('finish', (queue) => {
+      const has247 = is247Enabled(queue.id);
       if (queue.textChannel) {
-        queue.textChannel.send('🏁 Semua lagu dalam antrean telah selesai diputar.').catch(console.error);
+        if (has247) {
+          queue.textChannel.send('🏁 Semua lagu dalam antrean telah selesai diputar. *(Bot tetap standby 24/7 di voice channel)*').catch(console.error);
+        } else {
+          queue.textChannel.send('🏁 Semua lagu dalam antrean telah selesai diputar.').catch(console.error);
+        }
       }
     })
     .on('disconnect', (queue) => {

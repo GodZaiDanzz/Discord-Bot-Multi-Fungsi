@@ -1,4 +1,4 @@
-const { Events } = require('discord.js');
+const { Events, MessageFlags } = require('discord.js');
 const { handleAnonymousInteraction } = require('../utils/anonymousManager');
 
 module.exports = {
@@ -28,13 +28,17 @@ module.exports = {
 
       const errorMessage = {
         content: '⚠️ Terjadi kesalahan saat menjalankan perintah ini!',
-        ephemeral: true,
+        flags: MessageFlags.Ephemeral,
       };
 
-      if (interaction.replied || interaction.deferred) {
-        await interaction.followUp(errorMessage).catch(console.error);
-      } else {
-        await interaction.reply(errorMessage).catch(console.error);
+      try {
+        if (interaction.deferred || interaction.replied) {
+          await interaction.followUp(errorMessage).catch(() => null);
+        } else {
+          await interaction.reply(errorMessage).catch(() => null);
+        }
+      } catch (e) {
+        // Abaikan error secondary jika interaction sudah kedaluwarsa di sisi Discord
       }
     }
   },
