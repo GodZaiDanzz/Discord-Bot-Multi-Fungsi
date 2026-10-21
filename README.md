@@ -1,19 +1,41 @@
 # Discord Bot Multi-Fungsi (Node.js & Discord.js v14)
 
-Bot Discord serbaguna, interaktif, dan modern yang dibuat menggunakan **Node.js** dan **discord.js v14**. Dilengkapi dengan pemutar musik multi-platform, kecerdasan buatan (Gemini AI), mini-games interaktif, dan sistem polling.
+Bot Discord serbaguna, interaktif, dan modern yang dibuat menggunakan **Node.js** dan **discord.js v14**. Dilengkapi dengan pemutar musik multi-platform, kecerdasan buatan (Gemini AI), mini-games interaktif, polling, pesan rahasia anonim, pengingat jadwal, dan alat moderasi chat.
 
 ---
 
-## 🤖 1. AI Chatbot (Google Gemini)
+## 🤖 1. AI Assistant & Translator (Google Gemini 3.8 Flash)
 | Command | Contoh Penggunaan | Deskripsi |
 | :--- | :--- | :--- |
 | `/ask <pertanyaan>` | `/ask jelaskan cara kerja closure di JavaScript` | Bertanya apa saja ke asisten AI cerdas GodzTech |
+| `/translate <teks> <ke_bahasa>` | `/translate teks:Hello world ke_bahasa:Bahasa Indonesia` | Menerjemahkan bahasa apa pun secara akurat dengan AI |
 
 > **Catatan**: Masukkan `GEMINI_API_KEY` gratis dari [Google AI Studio](https://aistudio.google.com/app/apikey) ke dalam file `.env` Anda.
 
 ---
 
-## 🎮 2. Mini-Games & Hiburan Interaktif
+## 🛡️ 2. Moderasi Server
+| Command | Contoh Penggunaan | Deskripsi |
+| :--- | :--- | :--- |
+| `/clear <jumlah> [target]` | `/clear jumlah: 25 target: @spammer` | Menghapus 1–100 pesan sekaligus dari channel secara cepat |
+
+---
+
+## ⏰ 3. Pengingat Jadwal (Personal Reminder)
+| Command | Contoh Penggunaan | Deskripsi |
+| :--- | :--- | :--- |
+| `/remindme <waktu> <pesan> [tujuan]` | `/remindme waktu: 30m pesan: Angkat jemuran tujuan: DM Pribadi` | Mengingatkan tugas atau jadwal otomatis tepat waktu via DM / channel |
+
+---
+
+## 💌 4. Pesan Rahasia Anonim (Secret Message)
+| Command | Contoh Penggunaan | Deskripsi |
+| :--- | :--- | :--- |
+| `/secretmsg` | `/secretmsg target: @teman pesan: Semangat ya! tema: love hancur_dalam: 5 Menit` | Kirim pesan rahasia anonim dengan tema kartu, foto/GIF, self-destruct timer, pengiriman terjadwal, dan tombol balas anonim 2 arah (One-Way Anonymity) |
+
+---
+
+## 🎮 5. Mini-Games & Hiburan Interaktif
 | Command | Deskripsi |
 | :--- | :--- |
 | `/trivia` | Kuis pengetahuan seru (teknologi, gaming, sains, sejarah) dengan tombol A, B, C, D interaktif |
@@ -23,18 +45,17 @@ Bot Discord serbaguna, interaktif, dan modern yang dibuat menggunakan **Node.js*
 
 ---
 
-## 📊 3. Sistem Polling & Utilitas
+## 📊 6. Sistem Polling & Utilitas
 | Command | Contoh Penggunaan | Deskripsi |
 | :--- | :--- | :--- |
 | `/poll <tanya> <opsi1> <opsi2>...` | `/poll Makan siang apa? Bakso Mie Ayam Nasi Goreng` | Membuat voting resmi dengan reaksi emoji instan |
-| `/secretmsg` | `/secretmsg target:@teman pesan:Halo tema:love hancur_dalam:5 Menit` | Kirim pesan rahasia anonim dengan tema kartu, foto/GIF, self-destruct timer, pengiriman terjadwal, dan tombol balas anonim 2 arah |
 | `/ping` | `/ping` | Cek latensi bot dan API Discord Gateway |
 | `/server` | `/server` | Menampilkan informasi detail server Discord |
 | `/user [target]` | `/user` | Menampilkan profil detail pengguna |
 
 ---
 
-## 🎵 4. Pemutar Musik Multi-Platform (DisTube)
+## 🎵 7. Pemutar Musik Multi-Platform (DisTube)
 Mendukung pemutaran dari:
 - 🔴 **YouTube** (Video & Playlist)
 - 🟢 **Spotify** (Track, Album, Playlist)
