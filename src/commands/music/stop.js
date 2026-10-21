@@ -1,5 +1,6 @@
 const { SlashCommandBuilder, EmbedBuilder } = require('discord.js');
 const { is247Enabled } = require('../../utils/premiumManager');
+const { cleanupQueueMessages } = require('../../distubeEvents');
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -32,12 +33,12 @@ module.exports = {
           : '\n> *(Antrean dibersihkan dan bot keluar dari voice channel)*')
       );
 
-    // Hapus pesan queue jika ada
-    const qMsg = interaction.client.distube.queueMessages?.get(interaction.guildId);
-    if (qMsg) {
-      qMsg.delete().catch(() => null);
-      interaction.client.distube.queueMessages.delete(interaction.guildId);
-    }
+    // Hapus pesan queue jika ada (baik dari memory maupun scan channel)
+    await cleanupQueueMessages(
+      interaction.client.distube,
+      interaction.guildId,
+      interaction.channel
+    );
 
     const existingMsg = interaction.client.distube.nowPlayingMessages?.get(interaction.guildId);
     if (existingMsg) {

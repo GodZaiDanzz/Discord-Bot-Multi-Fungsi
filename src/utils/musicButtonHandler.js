@@ -103,11 +103,8 @@ async function handleMusicButton(interaction) {
       const has247 = is247Enabled(guild.id);
 
       // Hapus pesan queue jika ada
-      const qMsg = client.distube.queueMessages?.get(guild.id);
-      if (qMsg) {
-        qMsg.delete().catch(() => null);
-        client.distube.queueMessages.delete(guild.id);
-      }
+      const { cleanupQueueMessages } = require('../distubeEvents');
+      await cleanupQueueMessages(client.distube, guild.id, interaction.channel);
 
       client.distube.nowPlayingMessages?.delete(guild.id);
 

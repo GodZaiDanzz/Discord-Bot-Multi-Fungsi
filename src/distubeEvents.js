@@ -49,25 +49,84 @@ function buildQueueEmbed(queue) {
     .setTimestamp();
 }
 
+// Mutex queue per guild untuk mencegah race condition (misal playSong + addSong bersamaan)
+const queueUpdateLocks = new Map();
+
 /**
- * Mengirim atau meng-edit pesan Embed Antrean Musik (Queue Message)
+ * Mencari dan membersihkan pesan antrean duplikat di channel.
+ * Mengembalikan pesan antrean terbaru yang valid (jika ada).
  */
-async function updateQueueMessage(distube, queue) {
+async function getOrCleanQueueMessage(channel, botId, currentMsgId = null) {
+  if (!channel || !botId) return null;
+  try {
+    const fetched = await channel.messages.fetch({ limit: 30 }).catch(() => null);
+    if (!fetched || fetched.size === 0) return null;
+
+    // Cari semua pesan dari bot yang memiliki judul embed "📜 Daftar Antrean Musik"
+    const queueMessages = fetched
+      .filter(
+        (m) =>
+          m.author.id === botId &&
+          m.embeds.length > 0 &&
+          m.embeds[0].title === '📜 Daftar Antrean Musik'
+      )
+      .sort((a, b) => b.createdTimestamp - a.createdTimestamp);
+
+    if (queueMessages.size === 0) return null;
+
+    // Tentukan pesan yang akan dipertahankan (utamakan pesan terbaru)
+    let keeper = currentMsgId ? queueMessages.get(currentMsgId) : null;
+    if (!keeper) {
+      keeper = queueMessages.first();
+    }
+
+    // Hapus SEMUA pesan antrean lain yang merupakan duplikat / pesan lama
+    const duplicates = queueMessages.filter((m) => m.id !== keeper.id);
+    for (const [, dupMsg] of duplicates) {
+      dupMsg.delete().catch(() => null);
+    }
+
+    return keeper;
+  } catch (err) {
+    console.error('Error saat memeriksa pesan antrean duplikat:', err);
+    return null;
+  }
+}
+
+/**
+ * Logika internal updateQueueMessage dengan deduplikasi dan pengecekan channel
+ */
+async function _doUpdateQueueMessage(distube, queue) {
   if (!queue.textChannel) return null;
 
   const queueEmbed = buildQueueEmbed(queue);
-  const existingQueueMsg = distube.queueMessages.get(queue.id);
+  const botId = distube.client.user?.id;
+  let targetMsg = distube.queueMessages.get(queue.id);
 
-  if (existingQueueMsg && existingQueueMsg.channelId === queue.textChannel.id) {
+  // 1. Cek recent message di channel untuk menemukan dan membersihkan duplikat
+  const existingInChannel = await getOrCleanQueueMessage(
+    queue.textChannel,
+    botId,
+    targetMsg?.id
+  );
+
+  if (existingInChannel) {
+    targetMsg = existingInChannel;
+    distube.queueMessages.set(queue.id, targetMsg);
+  }
+
+  // 2. Jika pesan antrean sudah ada (atau baru saja diadopsi dari channel), edit pesan tersebut
+  if (targetMsg && targetMsg.channelId === queue.textChannel.id) {
     try {
-      await existingQueueMsg.edit({ embeds: [queueEmbed] });
-      return existingQueueMsg;
+      await targetMsg.edit({ embeds: [queueEmbed] });
+      return targetMsg;
     } catch (e) {
       distube.queueMessages.delete(queue.id);
+      targetMsg = null;
     }
   }
 
-  // Jika belum ada atau terhapus, kirim pesan antrean baru
+  // 3. Jika belum ada pesan antrean sama sekali di channel, kirim pesan baru
   try {
     const qMsg = await queue.textChannel.send({ embeds: [queueEmbed] });
     distube.queueMessages.set(queue.id, qMsg);
@@ -75,6 +134,66 @@ async function updateQueueMessage(distube, queue) {
   } catch (err) {
     console.error('Gagal mengirim pesan antrean:', err);
     return null;
+  }
+}
+
+/**
+ * Mengirim atau meng-edit pesan Embed Antrean Musik (Queue Message) dengan Concurrency Lock
+ */
+async function updateQueueMessage(distube, queue) {
+  if (!queue || !queue.textChannel) return null;
+
+  const guildId = queue.id;
+  const prevLock = queueUpdateLocks.get(guildId) || Promise.resolve();
+
+  let releaseLock;
+  const currentLock = new Promise((resolve) => {
+    releaseLock = resolve;
+  });
+  queueUpdateLocks.set(guildId, currentLock);
+
+  await prevLock;
+  try {
+    return await _doUpdateQueueMessage(distube, queue);
+  } finally {
+    releaseLock();
+    if (queueUpdateLocks.get(guildId) === currentLock) {
+      queueUpdateLocks.delete(guildId);
+    }
+  }
+}
+
+/**
+ * Membersihkan pesan antrean saat playback selesai atau dihentikan
+ */
+async function cleanupQueueMessages(distube, queueOrGuildId, textChannel = null) {
+  const guildId = typeof queueOrGuildId === 'string' ? queueOrGuildId : queueOrGuildId?.id;
+  const channel = textChannel || (typeof queueOrGuildId === 'object' ? queueOrGuildId.textChannel : null);
+
+  // 1. Hapus dari memory
+  const qMsg = distube.queueMessages?.get(guildId);
+  if (qMsg) {
+    qMsg.delete().catch(() => null);
+    distube.queueMessages.delete(guildId);
+  }
+
+  // 2. Scan channel untuk membersihkan pesan "📜 Daftar Antrean Musik" yang tersisa
+  if (channel) {
+    try {
+      const fetched = await channel.messages.fetch({ limit: 25 }).catch(() => null);
+      if (fetched) {
+        const leftovers = fetched.filter(
+          (m) =>
+            m.author.id === distube.client?.user?.id &&
+            m.embeds?.[0]?.title === '📜 Daftar Antrean Musik'
+        );
+        for (const [, leftover] of leftovers) {
+          leftover.delete().catch(() => null);
+        }
+      }
+    } catch (e) {
+      // ignore
+    }
   }
 }
 
@@ -108,8 +227,37 @@ module.exports = (distube) => {
       const buttonsRow = createMusicButtons(Boolean(queue.paused));
 
       // 3. Tampilkan / Edit pesan Started Playing di bawah pesan antrean
-      const existingNpMsg = distube.nowPlayingMessages.get(queue.id);
+      let existingNpMsg = distube.nowPlayingMessages.get(queue.id);
       let edited = false;
+
+      // Jika belum ada di memory (misal bot baru restart), cari pesan Started Playing lama di channel
+      if (!existingNpMsg && queue.textChannel) {
+        try {
+          const recentMsgs = await queue.textChannel.messages.fetch({ limit: 15 }).catch(() => null);
+          if (recentMsgs) {
+            const npMsgs = recentMsgs
+              .filter(
+                (m) =>
+                  m.author.id === distube.client.user?.id &&
+                  (m.embeds?.[0]?.description?.startsWith('🎶 Started playing') ||
+                    m.components?.[0]?.components?.some((b) => b.customId === 'music_pause_resume'))
+              )
+              .sort((a, b) => b.createdTimestamp - a.createdTimestamp);
+
+            if (npMsgs.size > 0) {
+              existingNpMsg = npMsgs.first();
+              distube.nowPlayingMessages.set(queue.id, existingNpMsg);
+              // Hapus duplikat Started Playing yang lebih lama
+              const dups = npMsgs.filter((m) => m.id !== existingNpMsg.id);
+              for (const [, dup] of dups) {
+                dup.delete().catch(() => null);
+              }
+            }
+          }
+        } catch (e) {
+          // ignore
+        }
+      }
 
       if (existingNpMsg && existingNpMsg.channelId === queue.textChannel?.id) {
         try {
@@ -155,12 +303,8 @@ module.exports = (distube) => {
         return;
       }
 
-      // Hapus pesan queue jika ada
-      const qMsg = distube.queueMessages?.get(queue.id);
-      if (qMsg) {
-        qMsg.delete().catch(() => null);
-        distube.queueMessages.delete(queue.id);
-      }
+      // Bersihkan pesan antrean
+      await cleanupQueueMessages(distube, queue);
 
       const emptyEmbed = new EmbedBuilder()
         .setColor(0xED4245)
@@ -184,12 +328,8 @@ module.exports = (distube) => {
     .on('finish', async (queue) => {
       const has247 = is247Enabled(queue.id);
 
-      // Hapus pesan queue saat antrean selesai
-      const qMsg = distube.queueMessages?.get(queue.id);
-      if (qMsg) {
-        qMsg.delete().catch(() => null);
-        distube.queueMessages.delete(queue.id);
-      }
+      // Bersihkan pesan antrean saat playback selesai
+      await cleanupQueueMessages(distube, queue);
 
       const finishEmbed = new EmbedBuilder()
         .setColor(0x2B2D31)
@@ -213,16 +353,18 @@ module.exports = (distube) => {
         queue.textChannel.send({ embeds: [finishEmbed] }).catch(console.error);
       }
     })
-    .on('disconnect', (queue) => {
+    .on('deleteQueue', async (queue) => {
+      // DisTube menghancurkan antrean
+      await cleanupQueueMessages(distube, queue);
+    })
+    .on('disconnect', async (queue) => {
       console.log('Bot terputus dari voice channel.');
-      const qMsg = distube.queueMessages?.get(queue.id);
-      if (qMsg) {
-        qMsg.delete().catch(() => null);
-        distube.queueMessages.delete(queue.id);
-      }
+      await cleanupQueueMessages(distube, queue);
       distube.nowPlayingMessages?.delete(queue.id);
     });
 };
 
 module.exports.buildQueueEmbed = buildQueueEmbed;
 module.exports.updateQueueMessage = updateQueueMessage;
+module.exports.cleanupQueueMessages = cleanupQueueMessages;
+module.exports.getOrCleanQueueMessage = getOrCleanQueueMessage;
