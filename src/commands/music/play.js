@@ -11,24 +11,24 @@ module.exports = {
         .setRequired(true)
     ),
   async execute(interaction) {
-    const voiceChannel = interaction.member.voice.channel;
+    // Tanggapi interaksi segera agar tidak terkena batas waktu 3 detik Discord
+    await interaction.deferReply();
+
+    const voiceChannel = interaction.member.voice?.channel;
     if (!voiceChannel) {
-      return interaction.reply({
+      return interaction.editReply({
         content: '⚠️ Kamu harus bergabung ke dalam voice channel terlebih dahulu!',
-        ephemeral: true,
       });
     }
 
-    const botVoiceChannel = interaction.guild.members.me?.voice.channel;
+    const botVoiceChannel = interaction.guild.members.me?.voice?.channel;
     if (botVoiceChannel && botVoiceChannel.id !== voiceChannel.id) {
-      return interaction.reply({
+      return interaction.editReply({
         content: `⚠️ Bot sedang memutar musik di channel **${botVoiceChannel.name}**!`,
-        ephemeral: true,
       });
     }
 
     const query = interaction.options.getString('query');
-    await interaction.deferReply();
 
     try {
       await interaction.client.distube.play(voiceChannel, query, {
@@ -36,7 +36,7 @@ module.exports = {
         member: interaction.member,
       });
 
-      await interaction.editReply(`🔍 Mencari dan memproses: **${query}**`);
+      await interaction.editReply(`🔍 Memproses lagu: **${query}**`);
     } catch (error) {
       console.error('Error saat menjalankan /play:', error);
       await interaction.editReply(`❌ Gagal memutar lagu: \`${error.message}\``);
