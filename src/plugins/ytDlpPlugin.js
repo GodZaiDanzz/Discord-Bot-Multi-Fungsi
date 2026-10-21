@@ -58,32 +58,75 @@ class CustomYtDlpPlugin extends PlayableExtractorPlugin {
   }
 
   validate(url) {
-    // Tangani link YouTube, YouTube Music, dan query pencarian umum (termasuk resolusi lagu Spotify)
+    // Tangani link YouTube, YouTube Music, SoundCloud, dan query pencarian umum
     return typeof url === 'string' && (
       url.includes('youtube.com') ||
       url.includes('youtu.be') ||
+      url.includes('soundcloud.com') ||
       !url.startsWith('http')
     );
   }
 
   async resolve(url, options = {}) {
     const isUrl = url.startsWith('http');
-    // Jika berupa pencarian (misal dari Spotify track atau kata kunci), cari 5 hasil untuk memilih yang asli
+    // Jika berupa pencarian kata kunci, cari di YouTube terlebih dahulu (Prioritas 2)
     const target = isUrl ? url : `ytsearch5:${url}`;
-    const rawJson = await execYtDlp([
-      target,
-      '--dump-single-json',
-      '--skip-download',
-      '--no-warnings',
-    ]);
+    let rawJson;
+    let isFallbackToSoundCloud = false;
+
+    try {
+      rawJson = await execYtDlp([
+        target,
+        '--dump-single-json',
+        '--skip-download',
+        '--no-warnings',
+      ]);
+    } catch (ytErr) {
+      // Jika pencarian teks di YouTube gagal atau error, beralih otomatis ke SoundCloud (Prioritas 3)
+      if (!isUrl) {
+        console.log(`[Music Fallback] 🔄 YouTube gagal untuk "${url}". Beralih ke SoundCloud...`);
+        try {
+          rawJson = await execYtDlp([
+            `scsearch5:${url}`,
+            '--dump-single-json',
+            '--skip-download',
+            '--no-warnings',
+          ]);
+          isFallbackToSoundCloud = true;
+        } catch (scErr) {
+          throw ytErr;
+        }
+      } else {
+        throw ytErr;
+      }
+    }
 
     const info = JSON.parse(rawJson);
 
     if (info._type === 'playlist' || Array.isArray(info.entries)) {
-      const entries = (info.entries || []).filter(Boolean);
+      let entries = (info.entries || []).filter(Boolean);
+
+      // Jika hasil pencarian YouTube kosong, beralih ke SoundCloud
+      if (entries.length === 0 && !isUrl && !isFallbackToSoundCloud) {
+        try {
+          const scJson = await execYtDlp([
+            `scsearch5:${url}`,
+            '--dump-single-json',
+            '--skip-download',
+            '--no-warnings',
+          ]);
+          const scInfo = JSON.parse(scJson);
+          entries = (scInfo.entries || []).filter(Boolean);
+          isFallbackToSoundCloud = true;
+        } catch (e) {}
+      }
 
       // Jika ini hasil pencarian query teks (bukan playlist URL asli)
       if (!isUrl || options.search) {
+        if (entries.length === 0) {
+          throw new DisTubeError('NO_RESULT', `Tidak ditemukan lagu untuk pencarian "${url}"`);
+        }
+
         const queryLower = url.toLowerCase();
         const wantsCover = queryLower.includes('cover');
         const wantsRemix = queryLower.includes('remix');
@@ -113,12 +156,12 @@ class CustomYtDlpPlugin extends PlayableExtractorPlugin {
         return new CustomYtDlpSong(this, candidates[0], options);
       }
 
-      // Playlist asli YouTube
+      // Playlist asli (YouTube atau SoundCloud)
       return new Playlist(
         {
-          source: info.extractor || 'youtube',
+          source: info.extractor || (isFallbackToSoundCloud ? 'soundcloud' : 'youtube'),
           songs: entries.map((e) => new CustomYtDlpSong(this, e, options)),
-          name: info.title || 'YouTube Playlist',
+          name: info.title || (isFallbackToSoundCloud ? 'SoundCloud Playlist' : 'YouTube Playlist'),
           url: info.webpage_url || url,
           thumbnail: entries[0]?.thumbnails?.[0]?.url,
         },

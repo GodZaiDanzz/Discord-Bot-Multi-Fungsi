@@ -18,19 +18,25 @@ const client = new Client({
   ],
 });
 
-// Inisialisasi DisTube dengan plugin multi-platform
+// Inisialisasi DisTube dengan susunan prioritas platform (Spotify -> YouTube -> SoundCloud)
 client.distube = new DisTube(client, {
   ffmpeg: {
     path: require('ffmpeg-static'),
   },
   plugins: [
-    new SpotifyPlugin(),
+    new SpotifyPlugin({
+      api: {
+        clientId: process.env.SPOTIFY_CLIENT_ID,
+        clientSecret: process.env.SPOTIFY_CLIENT_SECRET,
+      },
+    }),
     new CustomYtDlpPlugin(),
     new SoundCloudPlugin(),
     new DeezerPlugin(),
     new DirectLinkPlugin(),
   ],
   emitNewSongOnly: true,
+  savePreviousSongs: true,
 });
 
 // Setup DisTube Event Listeners

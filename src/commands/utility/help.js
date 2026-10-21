@@ -14,7 +14,7 @@ const CATEGORIES = {
     emoji: '🎵',
     description: 'Perintah pemutar musik multi-platform (YouTube, Spotify, SoundCloud, dll.)',
     commands: [
-      { name: '/play <query>', desc: 'Memutar musik dari YouTube, Spotify, SoundCloud, Deezer, atau URL audio langsung.' },
+      { name: '/play <query>', desc: 'Memutar musik dengan prioritas bertingkat Spotify -> YouTube -> SoundCloud atau URL audio langsung.' },
       { name: '/pause', desc: 'Menjeda pemutaran lagu saat ini.' },
       { name: '/resume', desc: 'Melanjutkan lagu yang sedang dijeda.' },
       { name: '/skip', desc: 'Melewati lagu saat ini ke antrean berikutnya.' },

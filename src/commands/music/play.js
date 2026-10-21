@@ -1,13 +1,14 @@
 const { SlashCommandBuilder } = require('discord.js');
+const { searchSpotifyTrack } = require('../../utils/spotifySearch');
 
 module.exports = {
   data: new SlashCommandBuilder()
     .setName('play')
-    .setDescription('Memutar musik dari YouTube, Spotify, SoundCloud, Deezer, atau Link Langsung')
+    .setDescription('Memutar musik dengan prioritas Spotify -> YouTube -> SoundCloud')
     .addStringOption((option) =>
       option
         .setName('query')
-        .setDescription('Judul lagu atau link musik (YouTube, Spotify, SoundCloud, dll.)')
+        .setDescription('Judul lagu atau link musik (Spotify, YouTube, SoundCloud, dll.)')
         .setRequired(true)
     ),
   async execute(interaction) {
@@ -31,7 +32,16 @@ module.exports = {
     const query = interaction.options.getString('query');
 
     try {
-      await interaction.client.distube.play(voiceChannel, query, {
+      // Prioritas 1: Jika pencarian teks, cek referensi resmi dari Spotify terlebih dahulu
+      let queryToPlay = query;
+      if (!query.startsWith('http')) {
+        const spotifyUrl = await searchSpotifyTrack(query);
+        if (spotifyUrl) {
+          queryToPlay = spotifyUrl;
+        }
+      }
+
+      await interaction.client.distube.play(voiceChannel, queryToPlay, {
         textChannel: interaction.channel,
         member: interaction.member,
       });
