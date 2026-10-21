@@ -62,7 +62,10 @@ module.exports = (distube) => {
       const textChannel = queue?.textChannel;
       if (textChannel) {
         const errorMsg = error?.message ? error.message.slice(0, 200) : String(error);
-        textChannel.send(`⚠️ Terjadi kesalahan saat memutar lagu: \`${errorMsg}\``).catch(console.error);
+        const errorEmbed = new EmbedBuilder()
+          .setColor(0xED4245)
+          .setDescription(`⚠️ Terjadi kesalahan saat memutar lagu: \`${errorMsg}\``);
+        textChannel.send({ embeds: [errorEmbed] }).catch(console.error);
       }
     })
     .on('empty', (queue) => {
@@ -73,7 +76,10 @@ module.exports = (distube) => {
       }
 
       if (queue.textChannel) {
-        queue.textChannel.send('👋 Voice channel kosong, bot keluar dari channel. *(Aktifkan /247 untuk standby terus-menerus)*').catch(console.error);
+        const emptyEmbed = new EmbedBuilder()
+          .setColor(0xED4245)
+          .setDescription('👋 Voice channel kosong, bot keluar dari channel.\n> *(Aktifkan `/247` untuk standby terus-menerus)*');
+        queue.textChannel.send({ embeds: [emptyEmbed] }).catch(console.error);
       }
     })
     .on('finish', (queue) => {
@@ -82,7 +88,7 @@ module.exports = (distube) => {
         const finishEmbed = new EmbedBuilder()
           .setColor(0x2B2D31)
           .setDescription(
-            '🏁 Semua lagu dalam antrean telah selesai diputar.' +
+            '🏁 **Semua lagu dalam antrean telah selesai diputar.**' +
             (has247 ? '\n> *(Bot tetap standby 24/7 di voice channel)*' : '')
           );
         queue.textChannel.send({ embeds: [finishEmbed] }).catch(console.error);
