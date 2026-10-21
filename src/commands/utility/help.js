@@ -25,12 +25,13 @@ const CATEGORIES = {
     ],
   },
   ai: {
-    label: 'Kecerdasan Buatan (Gemini AI)',
+    label: 'Kecerdasan Buatan (Gemini & Image AI)',
     emoji: '🤖',
-    description: 'Chatbot pintar dan penerjemah multibahasa ditenagai Gemini 3.8 Flash',
+    description: 'Chatbot pintar, penerjemah, dan generator gambar AI',
     commands: [
       { name: '/ask <pertanyaan>', desc: 'Bertanya apa saja ke asisten AI pintar (bisa tanya coding, tugas, cerita, dll.).' },
       { name: '/translate <teks> <ke_bahasa>', desc: 'Menerjemahkan teks kalimat/paragraf ke 10+ bahasa dunia secara akurat.' },
+      { name: '/imagine <prompt> [rasio]', desc: 'Membuat gambar seni atau visual realistis dari deskripsi teks menggunakan AI.' },
     ],
   },
   secret: {
@@ -51,6 +52,7 @@ const CATEGORIES = {
     commands: [
       { name: '/trivia', desc: 'Kuis trivia wawasan umum dengan tombol pilihan ganda A, B, C, D interaktif.' },
       { name: '/tebakangka', desc: 'Mini-game menebak angka rahasia 1-100 dengan pop-up formulir modal dan petunjuk pintar.' },
+      { name: '/rps [lawan]', desc: 'Bermain duel Gunting Batu Kertas interaktif solo melawan Bot atau tantang teman (PVP).' },
       { name: '/coinflip [tebakan]', desc: 'Lempar koin keberuntungan (Gambar atau Angka) dengan pencocokan hasil tebakan.' },
       { name: '/roll [maksimal]', desc: 'Mengocok dadu acak (default 1-6, atau custom seperti d20 / d100).' },
     ],
@@ -66,9 +68,10 @@ const CATEGORIES = {
   utility: {
     label: 'Utilitas & Pengingat',
     emoji: '📊',
-    description: 'Alat bantu produktivitas, polling, pengingat, dan info server',
+    description: 'Alat bantu produktivitas, polling, cuaca, pengingat, dan info server',
     commands: [
       { name: '/remindme <waktu> <pesan> [tujuan]', desc: 'Mengatur pengingat otomatis (contoh waktu: 10m, 1h, 1d) via DM atau channel.' },
+      { name: '/weather <kota>', desc: 'Melihat info ramalan dan kondisi cuaca real-time di kota mana pun di dunia.' },
       { name: '/poll <tanya> <opsi1> <opsi2>...', desc: 'Membuat voting resmi server dengan reaksi emoji angka instan.' },
       { name: '/ping', desc: 'Cek latensi respon bot dan koneksi Gateway API Discord.' },
       { name: '/server', desc: 'Melihat ringkasan informasi dan statistik server saat ini.' },
@@ -149,8 +152,8 @@ module.exports = {
             inline: false,
           },
           {
-            name: '🤖 Kecerdasan Buatan (2 Perintah)',
-            value: '`/ask`, `/translate`',
+            name: '🤖 Kecerdasan Buatan (3 Perintah)',
+            value: '`/ask`, `/translate`, `/imagine`',
             inline: false,
           },
           {
@@ -159,8 +162,8 @@ module.exports = {
             inline: false,
           },
           {
-            name: '🎮 Mini-Games & Hiburan (4 Perintah)',
-            value: '`/trivia`, `/tebakangka`, `/coinflip`, `/roll`',
+            name: '🎮 Mini-Games & Hiburan (5 Perintah)',
+            value: '`/trivia`, `/tebakangka`, `/rps`, `/coinflip`, `/roll`',
             inline: false,
           },
           {
@@ -169,13 +172,13 @@ module.exports = {
             inline: false,
           },
           {
-            name: '📊 Utilitas & Info (6 Perintah)',
-            value: '`/remindme`, `/poll`, `/ping`, `/server`, `/user`, `/help`',
+            name: '📊 Utilitas & Info (7 Perintah)',
+            value: '`/remindme`, `/weather`, `/poll`, `/ping`, `/server`, `/user`, `/help`',
             inline: false,
           }
         )
         .setFooter({
-          text: `Total: 22 Perintah Aktif • Melayani ${interaction.client.guilds.cache.size} Server`,
+          text: `Total: 25 Perintah Aktif • Melayani ${interaction.client.guilds.cache.size} Server`,
           iconURL: interaction.user.displayAvatarURL(),
         })
         .setTimestamp();
@@ -256,11 +259,11 @@ module.exports = {
         .setURL('https://github.com/GodZaiDanzz/Discord-Bot-Multi-Fungsi')
     );
 
-    const response = await interaction.reply({
+    await interaction.reply({
       embeds: [buildOverviewEmbed()],
       components: [menuRow, buttonRow],
-      fetchReply: true,
     });
+    const response = await interaction.fetchReply();
 
     const collector = response.createMessageComponentCollector({
       componentType: ComponentType.StringSelect,
