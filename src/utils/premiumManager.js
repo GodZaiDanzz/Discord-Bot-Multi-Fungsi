@@ -7,6 +7,9 @@ const OWNER_ID = '720608292426088550';
 const DATA_DIR = path.join(__dirname, '..', 'data');
 const DATA_FILE = path.join(DATA_DIR, 'premiumData.json');
 
+let memoryCache = null;
+let saveTimeout = null;
+
 // Memastikan folder data dan file json tersedia
 function ensureDataFile() {
   if (!fs.existsSync(DATA_DIR)) {
@@ -28,16 +31,20 @@ function ensureDataFile() {
       standby247: {},
     };
     fs.writeFileSync(DATA_FILE, JSON.stringify(initialData, null, 2), 'utf-8');
+    memoryCache = initialData;
   }
 }
 
-// Membaca data
+// Membaca data dengan in-memory cache untuk performa maksimal
 function readData() {
+  if (memoryCache) {
+    return memoryCache;
+  }
+
   ensureDataFile();
   try {
     const raw = fs.readFileSync(DATA_FILE, 'utf-8');
     const data = JSON.parse(raw);
-    // Pastikan owner selalu ada dan berstatus owner
     if (!data.premiumUsers) data.premiumUsers = {};
     if (!data.premiumGuilds) data.premiumGuilds = {};
     if (!data.standby247) data.standby247 = {};
@@ -50,27 +57,33 @@ function readData() {
       note: 'Bot Creator & Owner Full Access',
     };
 
-    return data;
+    memoryCache = data;
+    return memoryCache;
   } catch (err) {
     console.error('[PremiumManager] Gagal membaca data:', err);
-    return {
+    memoryCache = {
       premiumUsers: {
         [OWNER_ID]: { isOwner: true, type: 'owner', expiresAt: null },
       },
       premiumGuilds: {},
       standby247: {},
     };
+    return memoryCache;
   }
 }
 
-// Menyimpan data
+// Menyimpan data secara asinkron dan ter-debounce agar tidak membebani I/O disk
 function saveData(data) {
-  ensureDataFile();
-  try {
-    fs.writeFileSync(DATA_FILE, JSON.stringify(data, null, 2), 'utf-8');
-  } catch (err) {
-    console.error('[PremiumManager] Gagal menyimpan data:', err);
-  }
+  memoryCache = data;
+  if (saveTimeout) clearTimeout(saveTimeout);
+  saveTimeout = setTimeout(async () => {
+    try {
+      ensureDataFile();
+      await fs.promises.writeFile(DATA_FILE, JSON.stringify(data, null, 2), 'utf-8');
+    } catch (err) {
+      console.error('[PremiumManager] Gagal menyimpan data:', err);
+    }
+  }, 300);
 }
 
 /**

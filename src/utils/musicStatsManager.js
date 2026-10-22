@@ -5,34 +5,47 @@ const DATA_DIR = path.join(__dirname, '..', 'data');
 const STATS_FILE = path.join(DATA_DIR, 'musicStats.json');
 
 // Memastikan file penyimpanan data statistik musik tersedia
+let statsCache = null;
+let saveTimeout = null;
+
+// Memastikan file penyimpanan data statistik musik tersedia
 function ensureStatsFile() {
   if (!fs.existsSync(DATA_DIR)) {
     fs.mkdirSync(DATA_DIR, { recursive: true });
   }
   if (!fs.existsSync(STATS_FILE)) {
-    fs.writeFileSync(STATS_FILE, JSON.stringify({ users: {} }, null, 2), 'utf-8');
+    const initialStats = { users: {} };
+    fs.writeFileSync(STATS_FILE, JSON.stringify(initialStats, null, 2), 'utf-8');
+    statsCache = initialStats;
   }
 }
 
 function readStats() {
+  if (statsCache) {
+    return statsCache;
+  }
+
   ensureStatsFile();
   try {
     const raw = fs.readFileSync(STATS_FILE, 'utf-8');
-    return JSON.parse(raw);
+    statsCache = JSON.parse(raw);
+    if (!statsCache.users) statsCache.users = {};
+    return statsCache;
   } catch (err) {
     console.error('Error saat membaca musicStats.json:', err);
-    return { users: {} };
+    statsCache = { users: {} };
+    return statsCache;
   }
 }
 
-let saveTimeout = null;
 function writeStats(data) {
-  ensureStatsFile();
-  // Debounce penyimpanan agar efisien dan tidak mengganggu I/O disk saat streaming
+  statsCache = data;
+  // Debounce penyimpanan asinkron agar efisien dan tidak membebani I/O disk saat streaming
   if (saveTimeout) clearTimeout(saveTimeout);
-  saveTimeout = setTimeout(() => {
+  saveTimeout = setTimeout(async () => {
     try {
-      fs.writeFileSync(STATS_FILE, JSON.stringify(data, null, 2), 'utf-8');
+      ensureStatsFile();
+      await fs.promises.writeFile(STATS_FILE, JSON.stringify(data, null, 2), 'utf-8');
     } catch (err) {
       console.error('Error saat menyimpan musicStats.json:', err);
     }

@@ -28,7 +28,9 @@ module.exports = {
     const city = interaction.options.getString('kota');
 
     try {
-      const response = await fetch(`https://wttr.in/${encodeURIComponent(city)}?format=j1`);
+      const response = await fetch(`https://wttr.in/${encodeURIComponent(city)}?format=j1`, {
+        signal: AbortSignal.timeout(10000),
+      });
 
       if (!response.ok) {
         throw new Error('Kota tidak ditemukan atau layanan cuaca sedang sibuk.');

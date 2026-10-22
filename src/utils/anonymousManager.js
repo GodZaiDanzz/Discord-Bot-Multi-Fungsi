@@ -44,11 +44,43 @@ const THEMES = {
 };
 
 // Sesi percakapan rahasia
-// sessionId -> { id, creatorId, targetId, targetName, themeKey, lastMessage, guildName, createdAt }
+// sessionId -> { id, creatorId, targetId, targetName, themeKey, lastMessage, guildName, createdAt, expiresAt }
 const activeSessions = new Map();
+const MAX_SESSIONS = 2000;
+const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 hari
+
+// Pembersihan berkala tanpa membuat ribuan timer aktif di event loop
+const sessionCleanupInterval = setInterval(() => {
+  const now = Date.now();
+  for (const [id, s] of activeSessions.entries()) {
+    if (s.expiresAt && now > s.expiresAt) {
+      activeSessions.delete(id);
+    }
+  }
+}, 3600_000); // Setiap 1 jam
+if (sessionCleanupInterval.unref) sessionCleanupInterval.unref();
+
+function getSession(sessionId) {
+  const session = activeSessions.get(sessionId);
+  if (!session) return null;
+  if (session.expiresAt && Date.now() > session.expiresAt) {
+    activeSessions.delete(sessionId);
+    return null;
+  }
+  return session;
+}
 
 function createSession({ creatorId, targetId, targetName, themeKey, lastMessage, guildName }) {
+  // Cegah memory leak jika sesi menumpuk
+  if (activeSessions.size >= MAX_SESSIONS) {
+    const keysToDelete = Array.from(activeSessions.keys()).slice(0, 200);
+    for (const key of keysToDelete) {
+      activeSessions.delete(key);
+    }
+  }
+
   const sessionId = crypto.randomBytes(6).toString('hex');
+  const now = Date.now();
   const session = {
     id: sessionId,
     creatorId,     // Pengirim paling pertama (identitas selalu dilindungi)
@@ -57,14 +89,10 @@ function createSession({ creatorId, targetId, targetName, themeKey, lastMessage,
     themeKey: THEMES[themeKey] ? themeKey : 'classic',
     lastMessage,
     guildName: guildName || 'Discord Server',
-    createdAt: Date.now(),
+    createdAt: now,
+    expiresAt: now + SESSION_TTL_MS,
   };
   activeSessions.set(sessionId, session);
-
-  // Bersihkan sesi lama setelah 7 hari
-  setTimeout(() => {
-    activeSessions.delete(sessionId);
-  }, 7 * 24 * 60 * 60 * 1000);
 
   return session;
 }
@@ -166,7 +194,7 @@ async function handleAnonymousInteraction(interaction) {
   // 1. Klik Tombol "Balas Pesan"
   if (interaction.isButton() && interaction.customId.startsWith('reply_anon_')) {
     const sessionId = interaction.customId.replace('reply_anon_', '');
-    const session = activeSessions.get(sessionId);
+    const session = getSession(sessionId);
 
     if (!session) {
       return interaction.reply({
@@ -201,7 +229,7 @@ async function handleAnonymousInteraction(interaction) {
   // 2. Submit Modal Balasan
   if (interaction.isModalSubmit() && interaction.customId.startsWith('modal_anon_reply_')) {
     const sessionId = interaction.customId.replace('modal_anon_reply_', '');
-    const session = activeSessions.get(sessionId);
+    const session = getSession(sessionId);
 
     if (!session) {
       return interaction.reply({

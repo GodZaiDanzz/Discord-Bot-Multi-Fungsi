@@ -50,7 +50,9 @@ module.exports = {
     const imageUrl = `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?width=${width}&height=${height}&nologo=true&seed=${randomSeed}&enhance=true`;
 
     try {
-      const response = await fetch(imageUrl);
+      const response = await fetch(imageUrl, {
+        signal: AbortSignal.timeout(35000),
+      });
 
       if (!response.ok) {
         throw new Error(`Gagal memuat gambar (Status: ${response.status})`);

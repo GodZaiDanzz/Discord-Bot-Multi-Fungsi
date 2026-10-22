@@ -110,7 +110,7 @@ module.exports = {
     const guildName = interaction.guild ? interaction.guild.name : 'Server Discord';
 
     // Fungsi inti pengiriman pesan
-    const deliverMessage = async () => {
+    const deliverMessage = async (isScheduled = false) => {
       try {
         const embed = buildMessageEmbed({
           message: messageContent,
@@ -179,13 +179,15 @@ module.exports = {
         }
       } catch (error) {
         console.error('Error saat deliverMessage secretmsg:', error);
-        if (error.code === 50007) {
-          // Jika DM tertutup, kirim notifikasi ke pengirim jika belum terjadwal
+        if (isScheduled && error.code === 50007) {
           try {
             await interaction.user.send(
-              `❌ Gagal mengirim pesan rahasia ke DM **${target.tag}**. Pengguna tersebut mematikan fitur DM dari server ini. Coba gunakan opsi \`mode: Channel Server (Menfess)\`.`
+              `❌ Gagal mengirim pesan rahasia terjadwal ke DM **${target.tag}**. Pengguna tersebut mematikan fitur DM dari server ini. Coba gunakan opsi \`mode: Channel Server (Menfess)\`.`
             );
           } catch (e) {}
+        }
+        if (!isScheduled) {
+          throw error;
         }
       }
     };

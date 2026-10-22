@@ -88,6 +88,7 @@ module.exports = {
     }
 
     const fireTimestamp = Math.floor((Date.now() + durationMs) / 1000);
+    const createdAtTimestamp = Math.floor(Date.now() / 1000);
     const userId = interaction.user.id;
     const channelId = interaction.channel.id;
 
@@ -121,7 +122,7 @@ module.exports = {
           .setDescription(`Halo <@${userId}>, ini pengingat yang kamu minta:\n\n# 📌 "${note}"`)
           .addFields({
             name: '📅 Dibuat Pada',
-            value: `<t:${Math.floor(Date.now() / 1000)}:R>`,
+            value: `<t:${createdAtTimestamp}:R> (<t:${createdAtTimestamp}:F>)`,
             inline: true,
           })
           .setFooter({ text: 'Personal Reminder • GodzTech' })

@@ -1,6 +1,16 @@
 const { SlashCommandBuilder, EmbedBuilder } = require('discord.js');
 const { GoogleGenAI } = require('@google/genai');
 
+let cachedAI = null;
+let cachedApiKey = null;
+
+function getAIClient(apiKey) {
+  if (cachedAI && cachedApiKey === apiKey) return cachedAI;
+  cachedAI = new GoogleGenAI({ apiKey });
+  cachedApiKey = apiKey;
+  return cachedAI;
+}
+
 module.exports = {
   data: new SlashCommandBuilder()
     .setName('ask')
@@ -40,7 +50,7 @@ module.exports = {
     }
 
     try {
-      const ai = new GoogleGenAI({ apiKey });
+      const ai = getAIClient(apiKey);
       const response = await ai.models.generateContent({
         model: 'gemini-3.8-flash',
         contents: [

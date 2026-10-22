@@ -28,6 +28,7 @@ async function getSpotifyAccessToken() {
         'Authorization': `Basic ${authString}`,
       },
       body: 'grant_type=client_credentials',
+      signal: AbortSignal.timeout(8000),
     });
 
     if (!res.ok) return null;
@@ -59,6 +60,7 @@ async function searchSpotifyTrack(query) {
         headers: {
           Authorization: `Bearer ${token}`,
         },
+        signal: AbortSignal.timeout(8000),
       }
     );
 

@@ -73,6 +73,15 @@ for (const file of eventFiles) {
   }
 }
 
+// Global Process Error Handlers untuk mencegah crash mendadak
+process.on('unhandledRejection', (reason, promise) => {
+  console.error('⚠️ [Anti-Crash] Unhandled Promise Rejection:', reason);
+});
+
+process.on('uncaughtException', (err, origin) => {
+  console.error('❌ [Anti-Crash] Uncaught Exception:', err, origin);
+});
+
 // Login ke Discord
 client.login(process.env.DISCORD_TOKEN).catch((err) => {
   console.error('❌ Gagal login ke Discord. Pastikan token di file .env sudah benar:', err);

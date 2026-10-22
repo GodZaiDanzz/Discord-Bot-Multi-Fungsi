@@ -1,14 +1,44 @@
+const fs = require('fs');
 const path = require('path');
 const { spawn } = require('child_process');
 const { PlayableExtractorPlugin, Song, Playlist, DisTubeError } = require('distube');
 
-const YTDLP_PATH = path.join(__dirname, '../../node_modules/@distube/yt-dlp/bin/yt-dlp.exe');
+function resolveYtDlpBinary() {
+  const isWindows = process.platform === 'win32';
+  const binName = isWindows ? 'yt-dlp.exe' : 'yt-dlp';
+  const localBin = path.join(__dirname, '../../node_modules/@distube/yt-dlp/bin', binName);
+  if (fs.existsSync(localBin)) return localBin;
 
-function execYtDlp(args) {
+  const winBin = path.join(__dirname, '../../node_modules/@distube/yt-dlp/bin/yt-dlp.exe');
+  if (fs.existsSync(winBin)) return winBin;
+
+  return 'yt-dlp';
+}
+
+const YTDLP_PATH = resolveYtDlpBinary();
+
+function execYtDlp(args, timeoutMs = 35000) {
   return new Promise((resolve, reject) => {
-    const proc = spawn(YTDLP_PATH, args);
+    let proc;
+    try {
+      proc = spawn(YTDLP_PATH, args);
+    } catch (e) {
+      return reject(e);
+    }
+
     let stdout = '';
     let stderr = '';
+    let finished = false;
+
+    const timer = setTimeout(() => {
+      if (!finished) {
+        finished = true;
+        try {
+          proc.kill('SIGKILL');
+        } catch (_) {}
+        reject(new Error(`yt-dlp process timed out after ${timeoutMs}ms`));
+      }
+    }, timeoutMs);
 
     proc.stdout.on('data', (d) => {
       stdout += d;
@@ -18,6 +48,9 @@ function execYtDlp(args) {
     });
 
     proc.on('close', (code) => {
+      if (finished) return;
+      finished = true;
+      clearTimeout(timer);
       if (code === 0) {
         resolve(stdout.trim());
       } else {
@@ -25,7 +58,12 @@ function execYtDlp(args) {
       }
     });
 
-    proc.on('error', reject);
+    proc.on('error', (err) => {
+      if (finished) return;
+      finished = true;
+      clearTimeout(timer);
+      reject(err);
+    });
   });
 }
 
