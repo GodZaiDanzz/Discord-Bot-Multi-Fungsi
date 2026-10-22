@@ -75,19 +75,24 @@ async function getOrCleanQueueMessage(channel, botId, currentMsgId = null) {
 
     if (queueMessages.size === 0) return null;
 
-    // Tentukan pesan yang akan dipertahankan (utamakan pesan terbaru)
-    let keeper = currentMsgId ? queueMessages.get(currentMsgId) : null;
-    if (!keeper) {
-      keeper = queueMessages.first();
+    // Jika ada currentMsgId dari sesi aktif ini, pertahankan pesan tersebut
+    if (currentMsgId && queueMessages.has(currentMsgId)) {
+      const keeper = queueMessages.get(currentMsgId);
+      // Hapus duplikat lainnya
+      const duplicates = queueMessages.filter((m) => m.id !== keeper.id);
+      for (const [, dupMsg] of duplicates) {
+        dupMsg.delete().catch(() => null);
+      }
+      return keeper;
     }
 
-    // Hapus SEMUA pesan antrean lain yang merupakan duplikat / pesan lama
-    const duplicates = queueMessages.filter((m) => m.id !== keeper.id);
-    for (const [, dupMsg] of duplicates) {
-      dupMsg.delete().catch(() => null);
+    // Jika TIDAK ada currentMsgId (sesi pemutaran baru atau bot baru aktif):
+    // Semua pesan antrean lama di channel adalah sisa sesi sebelumnya.
+    // Hapus SEMUA pesan antrean lama tersebut agar pesan antrean baru dikirim fresh di posisi paling bawah!
+    for (const [, oldQueueMsg] of queueMessages) {
+      oldQueueMsg.delete().catch(() => null);
     }
-
-    return keeper;
+    return null;
   } catch (err) {
     console.error('Error saat memeriksa pesan antrean duplikat:', err);
     return null;
