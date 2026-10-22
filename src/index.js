@@ -18,10 +18,22 @@ const client = new Client({
   ],
 });
 
+function getFfmpegPath() {
+  if (process.platform === 'linux') {
+    if (fs.existsSync('/usr/bin/ffmpeg')) return '/usr/bin/ffmpeg';
+    if (fs.existsSync('/usr/local/bin/ffmpeg')) return '/usr/local/bin/ffmpeg';
+  }
+  try {
+    return require('ffmpeg-static') || 'ffmpeg';
+  } catch (_) {
+    return 'ffmpeg';
+  }
+}
+
 // Inisialisasi DisTube dengan susunan prioritas platform (Spotify -> YouTube -> SoundCloud)
 client.distube = new DisTube(client, {
   ffmpeg: {
-    path: require('ffmpeg-static'),
+    path: getFfmpegPath(),
   },
   plugins: [
     // Gunakan SpotifyPlugin tanpa kredensial API agar memanfaatkan scraper spotify-url-info

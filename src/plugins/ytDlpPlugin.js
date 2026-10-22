@@ -112,13 +112,20 @@ class CustomYtDlpPlugin extends PlayableExtractorPlugin {
     let rawJson;
     let isFallbackToSoundCloud = false;
 
+    const ytArgs = [
+      target,
+      '--dump-single-json',
+      '--skip-download',
+      '--no-warnings',
+    ];
+
+    // Gunakan player_client=android untuk bypass 'Sign in to confirm you are not a bot' di VPS
+    if (!isUrl || target.includes('youtube.com') || target.includes('youtu.be')) {
+      ytArgs.push('--extractor-args', 'youtube:player_client=android');
+    }
+
     try {
-      rawJson = await execYtDlp([
-        target,
-        '--dump-single-json',
-        '--skip-download',
-        '--no-warnings',
-      ]);
+      rawJson = await execYtDlp(ytArgs);
     } catch (ytErr) {
       // Jika pencarian teks di YouTube gagal atau error, beralih otomatis ke SoundCloud (Prioritas 3)
       if (!isUrl) {
@@ -215,17 +222,44 @@ class CustomYtDlpPlugin extends PlayableExtractorPlugin {
       throw new DisTubeError('YTDLP_INVALID_SONG', 'Tidak dapat mengambil stream URL dari lagu tidak valid.');
     }
 
-    // Ambil direct audio URL menggunakan format audio terbaik
-    const streamUrl = await execYtDlp([
+    const isYouTube = song.url.includes('youtube.com') || song.url.includes('youtu.be');
+    const args = [
       song.url,
       '-g',
       '-f',
       'bestaudio/ba/b',
       '--no-warnings',
-    ]);
+    ];
 
-    // Jika menghasilkan beberapa baris URL, ambil baris pertama
-    return streamUrl.split('\n')[0].trim();
+    if (isYouTube) {
+      args.push('--extractor-args', 'youtube:player_client=android');
+    }
+
+    let streamUrl;
+    try {
+      streamUrl = await execYtDlp(args);
+    } catch (err) {
+      if (isYouTube) {
+        streamUrl = await execYtDlp([
+          song.url,
+          '-g',
+          '-f',
+          'ba',
+          '--extractor-args',
+          'youtube:player_client=android',
+          '--no-warnings',
+        ]);
+      } else {
+        throw err;
+      }
+    }
+
+    const firstLine = streamUrl ? streamUrl.split('\n')[0].trim() : '';
+    if (!firstLine || !firstLine.startsWith('http')) {
+      throw new DisTubeError('YTDLP_STREAM_ERROR', 'Stream audio URL tidak valid atau tidak dapat diakses.');
+    }
+
+    return firstLine;
   }
 
   getRelatedSongs() {
