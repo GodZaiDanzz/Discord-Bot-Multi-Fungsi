@@ -45,12 +45,10 @@ client.distube = new DisTube(client, {
     },
   },
   plugins: [
-    // Gunakan SpotifyPlugin tanpa kredensial API agar memanfaatkan scraper spotify-url-info
-    // Ini menghindari error 403 (Spotify Web API mewajibkan akun developer berlangganan Spotify Premium)
+    new DeezerPlugin(),
     new SpotifyPlugin(),
     new CustomYtDlpPlugin(),
     new SoundCloudPlugin(),
-    new DeezerPlugin(),
     new DirectLinkPlugin(),
   ],
   emitNewSongOnly: true,

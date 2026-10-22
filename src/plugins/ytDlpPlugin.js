@@ -147,6 +147,7 @@ async function handleStreamRequest(req, res) {
   }
 
   const targetUrl = reqUrl.searchParams.get('url');
+  const songTitle = reqUrl.searchParams.get('title');
   if (!targetUrl) {
     res.writeHead(400);
     return res.end('Missing target audio URL');
@@ -226,7 +227,60 @@ async function handleStreamRequest(req, res) {
   proc.on('close', (code) => {
     killed = true;
     if (!headerSent) {
-      console.error(`[CustomYtDlpPlugin] yt-dlp selesai sebelum mengirim data (exit code: ${code}) untuk: ${targetUrl}`);
+      console.warn(`[CustomYtDlpPlugin] yt-dlp selesai sebelum mengirim data (exit code: ${code}) untuk: ${targetUrl}`);
+      // Fallback otomatis ke SoundCloud jika YouTube diblokir atau gagal sebelum stream dimulai
+      if (isYouTube && songTitle) {
+        console.log(`[CustomYtDlpPlugin] 🔄 YouTube diblokir / gagal, otomatis fallback stream ke SoundCloud untuk: "${songTitle}"`);
+        const scArgs = [
+          `scsearch1:${songTitle}`,
+          '-f', 'ba/b',
+          '-o', '-',
+          '--no-warnings',
+        ];
+        let scProc;
+        try {
+          scProc = spawn(YTDLP_PATH, scArgs);
+        } catch (e) {
+          console.error('[CustomYtDlpPlugin] Gagal spawn SoundCloud fallback:', e.message);
+          if (!res.headersSent) {
+            res.writeHead(502);
+            res.end('Upstream stream empty');
+          }
+          return;
+        }
+
+        req.on('close', () => { try { scProc.kill('SIGKILL'); } catch (_) {} });
+        res.on('close', () => { try { scProc.kill('SIGKILL'); } catch (_) {} });
+
+        scProc.stdout.once('data', (scChunk) => {
+          headerSent = true;
+          res.writeHead(200, {
+            'Content-Type': 'application/octet-stream',
+            'Transfer-Encoding': 'chunked',
+            'Accept-Ranges': 'none',
+          });
+          res.write(scChunk);
+          scProc.stdout.pipe(res);
+        });
+
+        scProc.stderr.on('data', (d) => {
+          const scMsg = d.toString().trim();
+          if (scMsg && !scMsg.startsWith('[download]') && !scMsg.includes('Deprecated Feature')) {
+            console.warn(`[SoundCloud Fallback Stderr]: ${scMsg}`);
+          }
+        });
+
+        scProc.on('close', () => {
+          if (!headerSent && !res.headersSent) {
+            res.writeHead(502);
+            res.end('Upstream stream empty');
+          } else if (!res.writableEnded) {
+            try { res.end(); } catch (_) {}
+          }
+        });
+        return;
+      }
+
       if (!res.headersSent) {
         res.writeHead(502);
         res.end('Upstream stream empty');
@@ -340,44 +394,44 @@ class CustomYtDlpPlugin extends ExtractorPlugin {
     let entries = [];
     let isFallbackToSoundCloud = false;
 
-    // Prioritas 2: Cari di YouTube terlebih dahulu
+    // Prioritas 1: Cari di SoundCloud terlebih dahulu (Cepat, bebas blokir bot YouTube & bebas IP datacenter ban)
     try {
-      const ytArgs = [
-        `ytsearch5:${query}`,
+      const scArgs = [
+        `scsearch5:${query}`,
         '--dump-single-json',
         '--flat-playlist',
         '--no-warnings',
       ];
-      if (hasTor) {
-        ytArgs.push('--proxy', 'socks5://127.0.0.1:9050');
-      }
-      if (fs.existsSync(COOKIES_PATH)) {
-        ytArgs.push('--cookies', COOKIES_PATH);
-      }
-      ytArgs.push('--extractor-args', 'youtube:player_client=android,web,mweb');
-
-      const rawJson = await execYtDlp(ytArgs);
-      const info = JSON.parse(rawJson);
-      entries = (info.entries || []).filter(Boolean);
-    } catch (ytErr) {
-      console.warn(`[Music Search] ⚠️ YouTube search gagal untuk "${query}": ${ytErr.message}. Beralih ke SoundCloud...`);
+      const scJson = await execYtDlp(scArgs);
+      const scInfo = JSON.parse(scJson);
+      entries = (scInfo.entries || []).filter(Boolean);
+      if (entries.length > 0) isFallbackToSoundCloud = true;
+    } catch (scErr) {
+      console.warn(`[Music Search] ⚠️ SoundCloud search gagal untuk "${query}": ${scErr.message}. Beralih ke YouTube...`);
     }
 
-    // Prioritas 3: Jika YouTube gagal atau tidak ada hasil, fallback ke SoundCloud
+    // Prioritas 2: Jika SoundCloud tidak ada hasil, fallback ke YouTube
     if (entries.length === 0) {
       try {
-        const scArgs = [
-          `scsearch5:${query}`,
+        const ytArgs = [
+          `ytsearch5:${query}`,
           '--dump-single-json',
           '--flat-playlist',
           '--no-warnings',
         ];
-        const scJson = await execYtDlp(scArgs);
-        const scInfo = JSON.parse(scJson);
-        entries = (scInfo.entries || []).filter(Boolean);
-        if (entries.length > 0) isFallbackToSoundCloud = true;
-      } catch (scErr) {
-        console.error(`[Music Search] ❌ SoundCloud search juga gagal untuk "${query}":`, scErr.message);
+        if (hasTor) {
+          ytArgs.push('--proxy', 'socks5://127.0.0.1:9050');
+        }
+        if (fs.existsSync(COOKIES_PATH)) {
+          ytArgs.push('--cookies', COOKIES_PATH);
+        }
+        ytArgs.push('--extractor-args', 'youtube:player_client=android,web,mweb');
+
+        const rawJson = await execYtDlp(ytArgs);
+        const info = JSON.parse(rawJson);
+        entries = (info.entries || []).filter(Boolean);
+      } catch (ytErr) {
+        console.error(`[Music Search] ❌ YouTube search juga gagal untuk "${query}":`, ytErr.message);
       }
     }
 
@@ -422,7 +476,8 @@ class CustomYtDlpPlugin extends ExtractorPlugin {
     }
 
     const port = await ensureStreamServer();
-    return `http://127.0.0.1:${port}/stream?url=${encodeURIComponent(song.url)}`;
+    const songTitle = song.name ? `${song.name} ${song.uploader?.name || ''}`.trim() : '';
+    return `http://127.0.0.1:${port}/stream?url=${encodeURIComponent(song.url)}&title=${encodeURIComponent(songTitle)}`;
   }
 
   getRelatedSongs() {

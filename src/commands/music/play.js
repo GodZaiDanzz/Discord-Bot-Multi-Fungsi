@@ -1,14 +1,15 @@
 const { SlashCommandBuilder } = require('discord.js');
+const { searchDeezerTrack } = require('../../utils/deezerSearch');
 const { searchSpotifyTrack } = require('../../utils/spotifySearch');
 
 module.exports = {
   data: new SlashCommandBuilder()
     .setName('play')
-    .setDescription('Memutar musik dengan prioritas Spotify -> YouTube -> SoundCloud')
+    .setDescription('Memutar musik dengan prioritas Deezer -> Spotify -> SoundCloud')
     .addStringOption((option) =>
       option
         .setName('query')
-        .setDescription('Judul lagu atau link musik (Spotify, YouTube, SoundCloud, dll.)')
+        .setDescription('Judul lagu atau link musik (Deezer, Spotify, SoundCloud, YouTube, dll.)')
         .setRequired(true)
     ),
   async execute(interaction) {
@@ -32,12 +33,18 @@ module.exports = {
     const query = interaction.options.getString('query');
 
     try {
-      // Prioritas 1: Jika pencarian teks, cek referensi resmi dari Spotify terlebih dahulu
+      // Prioritas 1: Jika pencarian teks, cek referensi resmi dari Deezer (kaya Jockie Music)
       let queryToPlay = query;
       if (!query.startsWith('http')) {
-        const spotifyUrl = await searchSpotifyTrack(query);
-        if (spotifyUrl) {
-          queryToPlay = spotifyUrl;
+        const deezerUrl = await searchDeezerTrack(query);
+        if (deezerUrl) {
+          queryToPlay = deezerUrl;
+        } else {
+          // Prioritas 2: Fallback ke Spotify jika Deezer tidak menemukan
+          const spotifyUrl = await searchSpotifyTrack(query);
+          if (spotifyUrl) {
+            queryToPlay = spotifyUrl;
+          }
         }
       }
 
