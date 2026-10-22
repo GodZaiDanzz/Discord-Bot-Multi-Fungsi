@@ -227,21 +227,23 @@ async function handleStreamRequest(req, res) {
   proc.on('close', (code) => {
     killed = true;
     if (!headerSent) {
-      console.warn(`[CustomYtDlpPlugin] yt-dlp selesai sebelum mengirim data (exit code: ${code}) untuk: ${targetUrl}`);
-      // Fallback otomatis ke SoundCloud jika YouTube diblokir atau gagal sebelum stream dimulai
-      if (isYouTube && songTitle) {
-        console.log(`[CustomYtDlpPlugin] 🔄 YouTube diblokir / gagal, otomatis fallback stream ke SoundCloud untuk: "${songTitle}"`);
-        const scArgs = [
-          `scsearch1:${songTitle}`,
+      console.warn(`[CustomYtDlpPlugin] Stream langsung selesai sebelum kirim data (exit code: ${code}) untuk: ${targetUrl}`);
+      if (songTitle) {
+        console.log(`[CustomYtDlpPlugin] 🔄 Mencoba auto-fallback multi-search untuk: "${songTitle}"...`);
+        // Gunakan --max-downloads 1 scsearch5: agar jika hasil pertama DRM/403, otomatis lewati dan ambil hasil berikutnya yang playable!
+        const scFallbackArgs = [
+          '--max-downloads', '1',
           '-f', 'ba/b',
           '-o', '-',
           '--no-warnings',
+          `scsearch5:${songTitle}`,
         ];
-        let scProc;
+
+        let fbProc;
         try {
-          scProc = spawn(YTDLP_PATH, scArgs);
+          fbProc = spawn(YTDLP_PATH, scFallbackArgs);
         } catch (e) {
-          console.error('[CustomYtDlpPlugin] Gagal spawn SoundCloud fallback:', e.message);
+          console.error('[CustomYtDlpPlugin] Gagal spawn fallback:', e.message);
           if (!res.headersSent) {
             res.writeHead(502);
             res.end('Upstream stream empty');
@@ -249,32 +251,73 @@ async function handleStreamRequest(req, res) {
           return;
         }
 
-        req.on('close', () => { try { scProc.kill('SIGKILL'); } catch (_) {} });
-        res.on('close', () => { try { scProc.kill('SIGKILL'); } catch (_) {} });
+        req.on('close', () => { try { fbProc.kill('SIGKILL'); } catch (_) {} });
+        res.on('close', () => { try { fbProc.kill('SIGKILL'); } catch (_) {} });
 
-        scProc.stdout.once('data', (scChunk) => {
+        fbProc.stdout.once('data', (chunk) => {
           headerSent = true;
           res.writeHead(200, {
             'Content-Type': 'application/octet-stream',
             'Transfer-Encoding': 'chunked',
             'Accept-Ranges': 'none',
           });
-          res.write(scChunk);
-          scProc.stdout.pipe(res);
+          res.write(chunk);
+          fbProc.stdout.pipe(res);
         });
 
-        scProc.stderr.on('data', (d) => {
-          const scMsg = d.toString().trim();
-          if (scMsg && !scMsg.startsWith('[download]') && !scMsg.includes('Deprecated Feature')) {
-            console.warn(`[SoundCloud Fallback Stderr]: ${scMsg}`);
+        fbProc.stderr.on('data', (d) => {
+          const fbMsg = d.toString().trim();
+          if (fbMsg && !fbMsg.startsWith('[download]') && !fbMsg.includes('Deprecated Feature')) {
+            console.warn(`[Fallback Stderr]: ${fbMsg}`);
           }
         });
 
-        scProc.on('close', () => {
-          if (!headerSent && !res.headersSent) {
-            res.writeHead(502);
-            res.end('Upstream stream empty');
-          } else if (!res.writableEnded) {
+        fbProc.on('close', (fbCode) => {
+          if (!headerSent) {
+            console.warn(`[CustomYtDlpPlugin] Fallback SoundCloud gagal (code: ${fbCode}), mencoba YouTube...`);
+            // Jika SoundCloud juga gagal semua, fallback terakhir ke YouTube multi-client
+            const ytFallbackArgs = [
+              '--max-downloads', '1',
+              '-f', 'ba/b',
+              '-o', '-',
+              '--no-warnings',
+              '--extractor-args', 'youtube:player_client=android,web,mweb,ios',
+              `ytsearch1:${songTitle}`,
+            ];
+            let ytProc;
+            try {
+              ytProc = spawn(YTDLP_PATH, ytFallbackArgs);
+            } catch (_) {
+              if (!res.headersSent) { res.writeHead(502); res.end('Upstream stream empty'); }
+              return;
+            }
+
+            req.on('close', () => { try { ytProc.kill('SIGKILL'); } catch (_) {} });
+            res.on('close', () => { try { ytProc.kill('SIGKILL'); } catch (_) {} });
+
+            ytProc.stdout.once('data', (ytChunk) => {
+              headerSent = true;
+              res.writeHead(200, {
+                'Content-Type': 'application/octet-stream',
+                'Transfer-Encoding': 'chunked',
+                'Accept-Ranges': 'none',
+              });
+              res.write(ytChunk);
+              ytProc.stdout.pipe(res);
+            });
+
+            ytProc.on('close', () => {
+              if (!headerSent && !res.headersSent) {
+                res.writeHead(502);
+                res.end('Upstream stream empty');
+              } else if (!res.writableEnded) {
+                try { res.end(); } catch (_) {}
+              }
+            });
+            return;
+          }
+
+          if (!res.writableEnded) {
             try { res.end(); } catch (_) {}
           }
         });
@@ -450,6 +493,7 @@ class CustomYtDlpPlugin extends ExtractorPlugin {
       if (!wantsKaraoke && /\b(karaoke|instrumental)\b/i.test(title)) return false;
       if (!wantsRemix && /\b(remix|bootleg|slowed|reverb)\b/i.test(title) && !queryLower.includes('remix')) return false;
       if (/\b(reaction|react to)\b/i.test(title)) return false;
+      if (/\b(snippet|preview|sample)\b/i.test(title)) return false;
       return true;
     });
 
@@ -493,8 +537,8 @@ function getOfficialScore(entry) {
 
   // Channel resmi Topic (YouTube Music official distributor)
   if (uploader.endsWith(' - topic') || uploader.includes('topic')) score += 100;
-  // Label rekaman atau akun VEVO
-  if (uploader.includes('vevo') || uploader.includes('records') || uploader.includes('music')) score += 40;
+  // Akun VEVO
+  if (uploader.includes('vevo')) score += 40;
   // Judul mengandung penanda rilisan resmi
   if (title.includes('official audio')) score += 50;
   if (title.includes('official music video') || title.includes('official video')) score += 45;
