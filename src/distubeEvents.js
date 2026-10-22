@@ -218,7 +218,7 @@ module.exports = (distube) => {
       queue._currentSong = song;
 
       // 1. Tampilkan / Edit pesan Daftar Antrean (Queue Embed) terlebih dahulu di atas
-      await updateQueueMessage(distube, queue);
+      const qMsg = await updateQueueMessage(distube, queue);
 
       // 2. Format judul: jika ada artis dan belum tertulis di judul, sertakan "by <Artis>"
       const artist = song.uploader?.name;
@@ -237,32 +237,34 @@ module.exports = (distube) => {
 
       const buttonsRow = createMusicButtons(Boolean(queue.paused));
 
-      // 3. Tampilkan / Edit pesan Started Playing di bawah pesan antrean
+      // 3. Tampilkan / Edit pesan Started Playing tepat di bawah pesan antrean
       let existingNpMsg = distube.nowPlayingMessages.get(queue.id);
-      let edited = false;
+      const queueMsg = qMsg || distube.queueMessages.get(queue.id);
+      const queueMsgId = queueMsg?.id;
+      const queueCreated = queueMsg?.createdTimestamp || 0;
 
-      // Jika belum ada di memory (misal bot baru restart), cari pesan Started Playing lama di channel
+      // Jika existingNpMsg lebih tua dari pesan antrean (posisinya di atas antrean),
+      // hapus pesan lama tersebut agar Started Playing selalu berada di bawah antrean!
+      if (existingNpMsg && existingNpMsg.createdTimestamp < queueCreated) {
+        existingNpMsg.delete().catch(() => null);
+        distube.nowPlayingMessages.delete(queue.id);
+        existingNpMsg = null;
+      }
+
+      // Bersihkan pesan Started Playing lama di channel yang posisinya di atas antrean
       if (!existingNpMsg && queue.textChannel) {
         try {
           const recentMsgs = await queue.textChannel.messages.fetch({ limit: 15 }).catch(() => null);
           if (recentMsgs) {
-            const npMsgs = recentMsgs
-              .filter(
-                (m) =>
-                  m.author.id === distube.client.user?.id &&
-                  (m.embeds?.[0]?.description?.startsWith('🎶 Started playing') ||
-                    m.components?.[0]?.components?.some((b) => b.customId?.startsWith('music_')))
-              )
-              .sort((a, b) => b.createdTimestamp - a.createdTimestamp);
-
-            if (npMsgs.size > 0) {
-              existingNpMsg = npMsgs.first();
-              distube.nowPlayingMessages.set(queue.id, existingNpMsg);
-              // Hapus duplikat Started Playing yang lebih lama
-              const dups = npMsgs.filter((m) => m.id !== existingNpMsg.id);
-              for (const [, dup] of dups) {
-                dup.delete().catch(() => null);
-              }
+            const oldNpMsgs = recentMsgs.filter(
+              (m) =>
+                m.author.id === distube.client.user?.id &&
+                m.id !== queueMsgId &&
+                (m.embeds?.[0]?.description?.startsWith('🎶 Started playing') ||
+                  m.components?.[0]?.components?.some((b) => b.customId?.startsWith('music_')))
+            );
+            for (const [, oldMsg] of oldNpMsgs) {
+              oldMsg.delete().catch(() => null);
             }
           }
         } catch (e) {
@@ -270,11 +272,12 @@ module.exports = (distube) => {
         }
       }
 
+      let edited = false;
       if (existingNpMsg && existingNpMsg.channelId === queue.textChannel?.id) {
         try {
           await existingNpMsg.edit({ embeds: [embed], components: [buttonsRow] });
           edited = true;
-          console.log('[DisTube] ✅ Berhasil update pesan Started Playing yang ada.');
+          console.log('[DisTube] ✅ Berhasil update pesan Started Playing.');
         } catch (err) {
           distube.nowPlayingMessages.delete(queue.id);
           existingNpMsg = null;
@@ -286,7 +289,7 @@ module.exports = (distube) => {
         try {
           const newMsg = await queue.textChannel.send({ embeds: [embed], components: [buttonsRow] });
           distube.nowPlayingMessages.set(queue.id, newMsg);
-          console.log('[DisTube] ✅ Berhasil mengirim pesan Started Playing baru ke channel.');
+          console.log('[DisTube] ✅ Berhasil mengirim pesan Started Playing baru ke bawah antrean.');
         } catch (err) {
           console.error('Gagal mengirim pesan now playing:', err);
         }
