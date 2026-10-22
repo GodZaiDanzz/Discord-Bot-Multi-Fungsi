@@ -22,6 +22,7 @@ function resolveYtDlpBinary() {
 }
 
 const YTDLP_PATH = resolveYtDlpBinary();
+const COOKIES_PATH = path.join(__dirname, '../../cookies.txt');
 
 let isTorChecked = false;
 let isTorActive = false;
@@ -155,17 +156,22 @@ async function handleStreamRequest(req, res) {
   const hasTor = await checkTorAvailable();
 
   const args = [
-    '-f', 'bestaudio/ba/b',
+    '-f', 'ba[ext=webm]/ba[ext=m4a]/bestaudio/ba/b',
     '-o', '-',
     '--no-warnings',
+    '--no-playlist',
   ];
 
   if (hasTor) {
     args.push('--proxy', 'socks5://127.0.0.1:9050');
   }
 
+  if (fs.existsSync(COOKIES_PATH)) {
+    args.push('--cookies', COOKIES_PATH);
+  }
+
   if (isYouTube) {
-    args.push('--extractor-args', 'youtube:player_client=android');
+    args.push('--extractor-args', 'youtube:player_client=android,web,mweb,ios');
   }
 
   args.push(targetUrl);
@@ -299,8 +305,12 @@ class CustomYtDlpPlugin extends ExtractorPlugin {
       ytArgs.push('--proxy', 'socks5://127.0.0.1:9050');
     }
 
+    if (fs.existsSync(COOKIES_PATH)) {
+      ytArgs.push('--cookies', COOKIES_PATH);
+    }
+
     if (isYouTube) {
-      ytArgs.push('--extractor-args', 'youtube:player_client=android');
+      ytArgs.push('--extractor-args', 'youtube:player_client=android,web,mweb,ios');
     }
 
     const rawJson = await execYtDlp(ytArgs);
@@ -341,7 +351,10 @@ class CustomYtDlpPlugin extends ExtractorPlugin {
       if (hasTor) {
         ytArgs.push('--proxy', 'socks5://127.0.0.1:9050');
       }
-      ytArgs.push('--extractor-args', 'youtube:player_client=android');
+      if (fs.existsSync(COOKIES_PATH)) {
+        ytArgs.push('--cookies', COOKIES_PATH);
+      }
+      ytArgs.push('--extractor-args', 'youtube:player_client=android,web,mweb');
 
       const rawJson = await execYtDlp(ytArgs);
       const info = JSON.parse(rawJson);

@@ -34,6 +34,15 @@ function getFfmpegPath() {
 client.distube = new DisTube(client, {
   ffmpeg: {
     path: getFfmpegPath(),
+    args: {
+      global: {
+        loglevel: 'warning',
+      },
+      input: {
+        analyzeduration: '1000000',
+        probesize: '1000000',
+      },
+    },
   },
   plugins: [
     // Gunakan SpotifyPlugin tanpa kredensial API agar memanfaatkan scraper spotify-url-info

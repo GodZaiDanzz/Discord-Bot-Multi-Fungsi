@@ -312,7 +312,10 @@ module.exports = (distube) => {
       console.error('DisTube Error:', error);
       const textChannel = queue?.textChannel;
       if (textChannel) {
-        const errorMsg = error?.message ? error.message.slice(0, 200) : String(error);
+        let errorMsg = error?.message ? error.message.slice(0, 200) : String(error);
+        if (errorMsg.includes('ffmpeg exited with code 1')) {
+          errorMsg = 'Stream audio terputus atau dibatasi oleh platform (ffmpeg code 1)';
+        }
         const errorEmbed = new EmbedBuilder()
           .setColor(0xED4245)
           .setDescription(`⚠️ Terjadi kesalahan saat memutar lagu: \`${errorMsg}\``);
