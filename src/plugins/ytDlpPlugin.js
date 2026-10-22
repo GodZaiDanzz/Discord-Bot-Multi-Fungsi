@@ -139,7 +139,7 @@ async function handleStreamRequest(req, res) {
   const reqUrl = new URL(req.url, `http://127.0.0.1:${streamServerPort}`);
   if (req.method === 'HEAD') {
     res.writeHead(200, {
-      'Content-Type': 'audio/webm',
+      'Content-Type': 'application/octet-stream',
       'Accept-Ranges': 'none',
     });
     return res.end();
@@ -170,23 +170,21 @@ async function handleStreamRequest(req, res) {
 
   args.push(targetUrl);
 
-  res.writeHead(200, {
-    'Content-Type': 'audio/webm',
-    'Transfer-Encoding': 'chunked',
-  });
-
   let proc;
   try {
     proc = spawn(YTDLP_PATH, args);
   } catch (err) {
     console.error('[CustomYtDlpPlugin] Gagal spawn yt-dlp untuk stream:', err.message);
-    if (!res.writableEnded) res.end();
+    if (!res.headersSent) {
+      res.writeHead(500);
+      res.end('Failed to spawn audio process');
+    }
     return;
   }
 
-  proc.stdout.pipe(res);
-
   let killed = false;
+  let headerSent = false;
+
   const cleanup = () => {
     if (killed) return;
     killed = true;
@@ -199,8 +197,36 @@ async function handleStreamRequest(req, res) {
   req.on('close', cleanup);
   res.on('close', cleanup);
 
-  proc.on('close', () => {
+  // Kirim HTTP 200 hanya saat chunk audio pertama sudah siap
+  // Gunakan application/octet-stream agar FFmpeg mendeteksi container (MP4, WebM, AAC, Opus) secara dinamis
+  proc.stdout.once('data', (firstChunk) => {
+    headerSent = true;
+    res.writeHead(200, {
+      'Content-Type': 'application/octet-stream',
+      'Transfer-Encoding': 'chunked',
+      'Accept-Ranges': 'none',
+    });
+    res.write(firstChunk);
+    proc.stdout.pipe(res);
+  });
+
+  proc.stderr.on('data', (d) => {
+    const msg = d.toString().trim();
+    if (msg && !msg.startsWith('[download]') && !msg.includes('Deprecated Feature')) {
+      console.warn(`[CustomYtDlpPlugin Stderr]: ${msg}`);
+    }
+  });
+
+  proc.on('close', (code) => {
     killed = true;
+    if (!headerSent) {
+      console.error(`[CustomYtDlpPlugin] yt-dlp selesai sebelum mengirim data (exit code: ${code}) untuk: ${targetUrl}`);
+      if (!res.headersSent) {
+        res.writeHead(502);
+        res.end('Upstream stream empty');
+      }
+      return;
+    }
     if (!res.writableEnded) {
       try { res.end(); } catch (_) {}
     }
