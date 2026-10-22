@@ -18,8 +18,8 @@ module.exports = {
     const targetUser = interaction.options.getUser('user') || interaction.user;
 
     try {
-      // Ambil data statistik user
-      const statsData = getUserStats(targetUser.id, targetUser);
+      // Ambil data statistik user dengan username Discord asli
+      const statsData = await getUserStats(targetUser.id, targetUser, interaction.client);
 
       // Gunakan avatar berkualitas tinggi
       statsData.avatarUrl = targetUser.displayAvatarURL({
