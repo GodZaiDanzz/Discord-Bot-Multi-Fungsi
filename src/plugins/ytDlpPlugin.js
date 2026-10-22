@@ -69,17 +69,22 @@ function execYtDlp(args, timeoutMs = 35000) {
 
 class CustomYtDlpSong extends Song {
   constructor(plugin, info, options = {}) {
+    const videoUrl = info.webpage_url || info.url || (info.id ? `https://www.youtube.com/watch?v=${info.id}` : null);
+    const thumbUrl = Array.isArray(info.thumbnails)
+      ? info.thumbnails[info.thumbnails.length - 1]?.url
+      : (info.thumbnail || (info.id ? `https://i.ytimg.com/vi/${info.id}/hqdefault.jpg` : null));
+
     super(
       {
         plugin,
-        source: info.extractor || 'youtube',
+        source: info.extractor || (info.ie_key === 'Youtube' ? 'youtube' : 'youtube'),
         playFromSource: true,
         id: String(info.id || Date.now()),
         name: info.title || info.name || 'Tidak diketahui',
         isLive: Boolean(info.is_live),
         duration: info.is_live ? 0 : Number(info.duration) || 0,
-        url: info.webpage_url || info.url,
-        thumbnail: Array.isArray(info.thumbnails) ? info.thumbnails[info.thumbnails.length - 1]?.url : info.thumbnail,
+        url: videoUrl,
+        thumbnail: thumbUrl,
         uploader: {
           name: info.uploader || info.channel || 'Tidak diketahui',
           url: info.uploader_url || info.channel_url,
@@ -115,9 +120,14 @@ class CustomYtDlpPlugin extends PlayableExtractorPlugin {
     const ytArgs = [
       target,
       '--dump-single-json',
-      '--skip-download',
       '--no-warnings',
     ];
+
+    if (!isUrl) {
+      ytArgs.push('--flat-playlist');
+    } else {
+      ytArgs.push('--skip-download');
+    }
 
     // Gunakan player_client=android untuk bypass 'Sign in to confirm you are not a bot' di VPS
     if (!isUrl || target.includes('youtube.com') || target.includes('youtu.be')) {
@@ -134,7 +144,7 @@ class CustomYtDlpPlugin extends PlayableExtractorPlugin {
           rawJson = await execYtDlp([
             `scsearch5:${url}`,
             '--dump-single-json',
-            '--skip-download',
+            '--flat-playlist',
             '--no-warnings',
           ]);
           isFallbackToSoundCloud = true;

@@ -228,6 +228,8 @@ module.exports = (distube) => {
         displayName = `${title} by ${artist}`;
       }
 
+      console.log(`[DisTube] 🎶 Started playing: "${displayName}" (${song.url})`);
+
       // Tampilan simpel Started Playing sesuai permintaan user
       const embed = new EmbedBuilder()
         .setColor(0x2B2D31)
@@ -249,7 +251,7 @@ module.exports = (distube) => {
                 (m) =>
                   m.author.id === distube.client.user?.id &&
                   (m.embeds?.[0]?.description?.startsWith('🎶 Started playing') ||
-                    m.components?.[0]?.components?.some((b) => b.customId === 'music_pause_resume'))
+                    m.components?.[0]?.components?.some((b) => b.customId?.startsWith('music_')))
               )
               .sort((a, b) => b.createdTimestamp - a.createdTimestamp);
 
@@ -272,7 +274,10 @@ module.exports = (distube) => {
         try {
           await existingNpMsg.edit({ embeds: [embed], components: [buttonsRow] });
           edited = true;
+          console.log('[DisTube] ✅ Berhasil update pesan Started Playing yang ada.');
         } catch (err) {
+          distube.nowPlayingMessages.delete(queue.id);
+          existingNpMsg = null;
           edited = false;
         }
       }
@@ -281,6 +286,7 @@ module.exports = (distube) => {
         try {
           const newMsg = await queue.textChannel.send({ embeds: [embed], components: [buttonsRow] });
           distube.nowPlayingMessages.set(queue.id, newMsg);
+          console.log('[DisTube] ✅ Berhasil mengirim pesan Started Playing baru ke channel.');
         } catch (err) {
           console.error('Gagal mengirim pesan now playing:', err);
         }
