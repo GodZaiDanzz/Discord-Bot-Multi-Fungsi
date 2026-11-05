@@ -1,17 +1,30 @@
 # Discord Bot Multi-Fungsi (Node.js & Discord.js v14)
 
-Bot Discord serbaguna, interaktif, dan modern yang dibuat menggunakan **Node.js** dan **discord.js v14**. Dilengkapi dengan pemutar musik multi-platform, kecerdasan buatan (Gemini AI & Image Generator), mini-games interaktif, polling, pesan rahasia anonim, pengingat jadwal, informasi cuaca, dan alat moderasi chat.
+Bot Discord serbaguna, interaktif, dan modern yang dibuat menggunakan **Node.js** dan **discord.js v14**. Dilengkapi dengan pemutar musik multi-platform, mini-games interaktif, polling, pesan rahasia anonim, pengingat jadwal, informasi cuaca, dan alat moderasi chat.
 
 ---
 
-## 🤖 1. AI Assistant & Image Synthesis (Gemini AI & Image Generator)
-| Command | Contoh Penggunaan | Deskripsi |
-| :--- | :--- | :--- |
-| `/ask <pertanyaan>` | `/ask jelaskan cara kerja closure di JavaScript` | Bertanya apa saja ke asisten AI cerdas GodzTech |
-| `/translate <teks> <ke_bahasa>` | `/translate teks:Hello world ke_bahasa:Bahasa Indonesia` | Menerjemahkan bahasa apa pun secara akurat dengan AI |
-| `/imagine <prompt> [rasio]` | `/imagine prompt:cyberpunk cat in neon tokyo rasio:16:9` | Membuat karya seni visual HD dari deskripsi teks menggunakan AI |
+## 🎵 1. Pemutar Musik Multi-Platform (DisTube)
+Mendukung pemutaran dari:
+- 🔴 **YouTube** (Video & Playlist)
+- 🟢 **Spotify** (Track, Album, Playlist)
+- 🟠 **SoundCloud** (Track & Playlist)
+- 🟣 **Deezer**
+- 🔗 **Direct Audio Link** (`.mp3`, `.wav`, `.ogg`, dll.)
 
-> **Catatan**: Masukkan `GEMINI_API_KEY` gratis dari [Google AI Studio](https://aistudio.google.com/app/apikey) ke dalam file `.env` Anda.
+| Command | Deskripsi |
+| :--- | :--- |
+| `/play <query>` | Memutar musik dari link atau pencarian judul lagu |
+| `/pause` | Menjeda musik yang sedang diputar |
+| `/resume` | Melanjutkan pemutaran musik yang dijeda |
+| `/skip` | Melewati lagu saat ini ke antrean berikutnya |
+| `/previous` | Memutar kembali lagu sebelumnya dari antrean |
+| `/stop` | Menghentikan musik dan membersihkan antrean |
+| `/queue` | Menampilkan daftar antrean lagu saat ini |
+| `/nowplaying` | Menampilkan visual progress bar & detail lagu saat ini |
+| `/volume <1-100>` | Mengatur tingkat volume suara bot |
+| `/profile [user]` | Melihat kartu profil & statistik musik (Top Tracks, Servers, Friends) |
+| `/247 [status]` | Mengaktifkan/menonaktifkan standby voice 24/7 |
 
 ---
 
@@ -50,33 +63,13 @@ Bot Discord serbaguna, interaktif, dan modern yang dibuat menggunakan **Node.js*
 ## 📊 6. Sistem Polling & Utilitas
 | Command | Contoh Penggunaan | Deskripsi |
 | :--- | :--- | :--- |
-| `/help [perintah]` | `/help` atau `/help perintah:secretmsg` | Pusat panduan interaktif, pengenalan bot, dan detail seluruh 25 perintah |
+| `/help [perintah]` | `/help` atau `/help perintah:secretmsg` | Pusat panduan interaktif, pengenalan bot, dan detail seluruh 26 perintah |
 | `/weather <kota>` | `/weather kota:Jakarta` | Menampilkan ramalan dan kondisi cuaca real-time (suhu, kelembapan, angin) kota mana pun |
 | `/poll <tanya> <opsi1> <opsi2>...` | `/poll Makan siang apa? Bakso Mie Ayam Nasi Goreng` | Membuat voting resmi dengan reaksi emoji instan |
 | `/ping` | `/ping` | Cek latensi bot dan API Discord Gateway |
 | `/server` | `/server` | Menampilkan informasi detail server Discord |
 | `/user [target]` | `/user` | Menampilkan profil detail pengguna |
-
----
-
-## 🎵 7. Pemutar Musik Multi-Platform (DisTube)
-Mendukung pemutaran dari:
-- 🔴 **YouTube** (Video & Playlist)
-- 🟢 **Spotify** (Track, Album, Playlist)
-- 🟠 **SoundCloud** (Track & Playlist)
-- 🟣 **Deezer**
-- 🔗 **Direct Audio Link** (`.mp3`, `.wav`, `.ogg`, dll.)
-
-| Command | Deskripsi |
-| :--- | :--- |
-| `/play <query>` | Memutar musik dari link atau pencarian judul lagu |
-| `/pause` | Menjeda musik yang sedang diputar |
-| `/resume` | Melanjutkan pemutaran musik yang dijeda |
-| `/skip` | Melewati lagu saat ini ke antrean berikutnya |
-| `/stop` | Menghentikan musik dan membersihkan antrean |
-| `/queue` | Menampilkan daftar antrean lagu saat ini |
-| `/nowplaying` | Menampilkan visual progress bar & detail lagu saat ini |
-| `/volume <1-100>` | Mengatur tingkat volume suara bot |
+| `/premium` | `/premium status` | Cek lisensi Premium dan pengelolaan hak akses bot |
 
 ---
 
@@ -93,7 +86,6 @@ Salin template `.env.example` ke `.env`:
 DISCORD_TOKEN=your_bot_token_here
 CLIENT_ID=your_client_id_here
 GUILD_ID=your_guild_id_here
-GEMINI_API_KEY=your_gemini_api_key_here
 ```
 
 ### 2. Mendaftarkan Slash Commands:

@@ -23,17 +23,8 @@ const CATEGORIES = {
       { name: '/queue', desc: 'Melihat daftar urutan lagu yang ada di antrean.' },
       { name: '/nowplaying', desc: 'Melihat detail lagu yang sedang diputar lengkap dengan visual progress bar.' },
       { name: '/volume <1-100>', desc: 'Mengatur tingkat kenyaringan suara musik bot.' },
+      { name: '/profile [user]', desc: 'Melihat kartu statistik profil musik (Top Servers, Top Friends, Top Tracks).' },
       { name: '/247 [status]', desc: 'Mengaktifkan atau menonaktifkan mode standby 24/7 di voice channel (Fitur Premium & Owner).' },
-    ],
-  },
-  ai: {
-    label: 'Kecerdasan Buatan (Gemini & Image AI)',
-    emoji: '🤖',
-    description: 'Chatbot pintar, penerjemah, dan generator gambar AI',
-    commands: [
-      { name: '/ask <pertanyaan>', desc: 'Bertanya apa saja ke asisten AI pintar (bisa tanya coding, tugas, cerita, dll.).' },
-      { name: '/translate <teks> <ke_bahasa>', desc: 'Menerjemahkan teks kalimat/paragraf ke 10+ bahasa dunia secara akurat.' },
-      { name: '/imagine <prompt> [rasio]', desc: 'Membuat gambar seni atau visual realistis dari deskripsi teks menggunakan AI.' },
     ],
   },
   secret: {
@@ -145,18 +136,13 @@ module.exports = {
         .setDescription(
           `### 🤖 Apa itu ${botUser.username}?\n` +
           `**${botUser.username}** adalah **Bot Discord Multi-Fungsi All-in-One** yang dirancang untuk melengkapi kebutuhan hiburan, produktivitas, dan kenyamanan server Discord Anda!\n\n` +
-          `Dilengkapi teknologi mutakhir mulai dari **Pemutar Musik Multi-Platform** tanpa lag, **Standby Voice 24/7 (Premium)**, **Kecerdasan Buatan (Google Gemini AI)**, **Pesan Rahasia Anonim 2 Arah**, **Mini-Games**, hingga alat **Moderasi & Pengingat Otomatis**.\n\n` +
+          `Dilengkapi teknologi mutakhir mulai dari **Pemutar Musik Multi-Platform** tanpa lag, **Standby Voice 24/7 (Premium)**, **Pesan Rahasia Anonim 2 Arah**, **Mini-Games**, hingga alat **Moderasi & Pengingat Otomatis**.\n\n` +
           `---`
         )
         .addFields(
           {
-            name: '🎵 Pemutar Musik & Voice (10 Perintah)',
-            value: '`/play`, `/pause`, `/resume`, `/skip`, `/previous`, `/stop`, `/queue`, `/nowplaying`, `/volume`, `/247`',
-            inline: false,
-          },
-          {
-            name: '🤖 Kecerdasan Buatan (3 Perintah)',
-            value: '`/ask`, `/translate`, `/imagine`',
+            name: '🎵 Pemutar Musik & Voice (11 Perintah)',
+            value: '`/play`, `/pause`, `/resume`, `/skip`, `/previous`, `/stop`, `/queue`, `/nowplaying`, `/volume`, `/profile`, `/247`',
             inline: false,
           },
           {
@@ -181,7 +167,7 @@ module.exports = {
           }
         )
         .setFooter({
-          text: `Total: 28 Perintah Aktif • Melayani ${interaction.client.guilds.cache.size} Server`,
+          text: `Total: 26 Perintah Aktif • Melayani ${interaction.client.guilds.cache.size} Server`,
           iconURL: interaction.user.displayAvatarURL(),
         })
         .setTimestamp();
@@ -217,12 +203,6 @@ module.exports = {
             value: 'music',
             description: 'Daftar perintah memutar musik & antrean lagu',
             emoji: '🎵',
-          },
-          {
-            label: 'Kecerdasan Buatan (AI)',
-            value: 'ai',
-            description: 'Chatbot tanya jawab dan penerjemah bahasa',
-            emoji: '🤖',
           },
           {
             label: 'Pesan Rahasia Anonim',
