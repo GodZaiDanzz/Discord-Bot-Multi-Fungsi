@@ -2,8 +2,13 @@ const fs = require('fs');
 const path = require('path');
 const http = require('http');
 const net = require('net');
+const { PassThrough } = require('stream');
 const { spawn } = require('child_process');
 const { ExtractorPlugin, Song, Playlist, DisTubeError } = require('distube');
+
+// Buffer stream di RAM hingga 24 MB agar yt-dlp bisa selesai download 1 lagu dalam ~1-2 detik
+// tanpa tertahan backpressure FFmpeg (mencegah CDN YouTube/SoundCloud memutus koneksi di tengah lagu).
+const STREAM_BUFFER_HIGH_WATER_MARK = 24 * 1024 * 1024;
 
 function resolveYtDlpBinary() {
   if (process.platform === 'linux') {
@@ -116,7 +121,7 @@ let streamServerPort = 0;
 
 /**
  * In-process streaming server lokal untuk menyalurkan audio via localhost HTTP ke FFmpeg DisTube.
- * Menghindari error 403 Forbidden dan diskoneksi prematur saat memutar lagu dari YouTube di VPS.
+ * Menghindari error 403 Forbidden dan diskoneksi prematur saat memutar lagu di VPS.
  */
 function ensureStreamServer() {
   if (streamServer && streamServerPort > 0) {
@@ -124,6 +129,11 @@ function ensureStreamServer() {
   }
   return new Promise((resolve, reject) => {
     streamServer = http.createServer(handleStreamRequest);
+    // Nonaktifkan timeout default Node.js (5 menit) agar lagu/mix berdurasi panjang tidak terputus
+    streamServer.requestTimeout = 0;
+    streamServer.headersTimeout = 0;
+    streamServer.timeout = 0;
+
     streamServer.listen(0, '127.0.0.1', () => {
       streamServerPort = streamServer.address().port;
       console.log(`[CustomYtDlpPlugin] 🚀 Stream server lokal aktif di 127.0.0.1:${streamServerPort}`);
@@ -136,7 +146,39 @@ function ensureStreamServer() {
   });
 }
 
+function buildStreamArgs(targetUrl, { isYouTube, hasTor }) {
+  const args = [
+    '-f', 'ba[ext=webm]/ba[ext=m4a]/bestaudio/ba/b',
+    '-o', '-',
+    '--no-warnings',
+    '--no-playlist',
+    '--retries', '10',
+    '--fragment-retries', '10',
+    '--retry-sleep', '1',
+    '--socket-timeout', '20',
+  ];
+
+  // Hanya gunakan proxy Tor untuk YouTube (jangan memperlambat / memutus stream SoundCloud)
+  if (hasTor && isYouTube) {
+    args.push('--proxy', 'socks5://127.0.0.1:9050');
+  }
+
+  if (isYouTube && fs.existsSync(COOKIES_PATH)) {
+    args.push('--cookies', COOKIES_PATH);
+  }
+
+  if (isYouTube) {
+    args.push('--js-runtimes', 'node');
+  }
+
+  args.push(targetUrl);
+  return args;
+}
+
 async function handleStreamRequest(req, res) {
+  req.setTimeout(0);
+  res.setTimeout(0);
+
   const reqUrl = new URL(req.url, `http://127.0.0.1:${streamServerPort}`);
   if (req.method === 'HEAD') {
     res.writeHead(200, {
@@ -154,190 +196,181 @@ async function handleStreamRequest(req, res) {
   }
 
   const isYouTube = targetUrl.includes('youtube.com') || targetUrl.includes('youtu.be');
-  const hasTor = await checkTorAvailable();
+  const hasTor = isYouTube ? await checkTorAvailable() : false;
 
-  const args = [
-    '-f', 'ba[ext=webm]/ba[ext=m4a]/bestaudio/ba/b',
-    '-o', '-',
-    '--no-warnings',
-    '--no-playlist',
-  ];
-
-  if (hasTor) {
-    args.push('--proxy', 'socks5://127.0.0.1:9050');
-  }
-
-  if (fs.existsSync(COOKIES_PATH)) {
-    args.push('--cookies', COOKIES_PATH);
-  }
-
-  if (isYouTube) {
-    args.push('--extractor-args', 'youtube:player_client=android,web,mweb,ios');
-  }
-
-  args.push(targetUrl);
-
-  let proc;
-  try {
-    proc = spawn(YTDLP_PATH, args);
-  } catch (err) {
-    console.error('[CustomYtDlpPlugin] Gagal spawn yt-dlp untuk stream:', err.message);
-    if (!res.headersSent) {
-      res.writeHead(500);
-      res.end('Failed to spawn audio process');
-    }
-    return;
-  }
-
-  let killed = false;
+  const bufferStream = new PassThrough({ highWaterMark: STREAM_BUFFER_HIGH_WATER_MARK });
   let headerSent = false;
+  let clientClosed = false;
+  let activeProc = null;
 
-  const cleanup = () => {
-    if (killed) return;
-    killed = true;
-    try {
-      proc.stdout.unpipe(res);
-      proc.kill('SIGKILL');
-    } catch (_) {}
+  const killActiveProc = () => {
+    if (activeProc && !activeProc.killed) {
+      try {
+        activeProc.kill('SIGKILL');
+      } catch (_) {}
+    }
   };
 
-  req.on('close', cleanup);
-  res.on('close', cleanup);
-
-  // Kirim HTTP 200 hanya saat chunk audio pertama sudah siap
-  // Gunakan application/octet-stream agar FFmpeg mendeteksi container (MP4, WebM, AAC, Opus) secara dinamis
-  proc.stdout.once('data', (firstChunk) => {
-    headerSent = true;
-    res.writeHead(200, {
-      'Content-Type': 'application/octet-stream',
-      'Transfer-Encoding': 'chunked',
-      'Accept-Ranges': 'none',
-    });
-    res.write(firstChunk);
-    proc.stdout.pipe(res);
-  });
-
-  proc.stderr.on('data', (d) => {
-    const msg = d.toString().trim();
-    if (msg && !msg.startsWith('[download]') && !msg.includes('Deprecated Feature')) {
-      console.warn(`[CustomYtDlpPlugin Stderr]: ${msg}`);
+  res.on('close', () => {
+    if (!res.writableEnded) {
+      clientClosed = true;
+    }
+    killActiveProc();
+    if (!bufferStream.destroyed) {
+      bufferStream.destroy();
     }
   });
 
-  proc.on('close', (code) => {
-    killed = true;
-    if (!headerSent) {
-      console.warn(`[CustomYtDlpPlugin] Stream langsung selesai sebelum kirim data (exit code: ${code}) untuk: ${targetUrl}`);
-      if (songTitle) {
-        console.log(`[CustomYtDlpPlugin] 🔄 Mencoba auto-fallback multi-search untuk: "${songTitle}"...`);
-        // Gunakan --max-downloads 1 scsearch5: agar jika hasil pertama DRM/403, otomatis lewati dan ambil hasil berikutnya yang playable!
-        const scFallbackArgs = [
-          '--max-downloads', '1',
-          '-f', 'ba/b',
-          '-o', '-',
-          '--no-warnings',
-          `scsearch5:${songTitle}`,
-        ];
+  bufferStream.on('error', () => {
+    killActiveProc();
+  });
 
-        let fbProc;
-        try {
-          fbProc = spawn(YTDLP_PATH, scFallbackArgs);
-        } catch (e) {
-          console.error('[CustomYtDlpPlugin] Gagal spawn fallback:', e.message);
-          if (!res.headersSent) {
-            res.writeHead(502);
-            res.end('Upstream stream empty');
-          }
-          return;
-        }
+  const attachProcess = (args, label, onEmptyBeforeHeader) => {
+    if (clientClosed) return;
 
-        req.on('close', () => { try { fbProc.kill('SIGKILL'); } catch (_) {} });
-        res.on('close', () => { try { fbProc.kill('SIGKILL'); } catch (_) {} });
+    let childProc;
+    try {
+      childProc = spawn(YTDLP_PATH, args);
+    } catch (err) {
+      console.error(`[CustomYtDlpPlugin] Gagal spawn yt-dlp (${label}):`, err.message);
+      if (!headerSent && !res.headersSent) {
+        res.writeHead(500);
+        res.end('Failed to spawn audio process');
+      }
+      return;
+    }
 
-        fbProc.stdout.once('data', (chunk) => {
-          headerSent = true;
-          res.writeHead(200, {
-            'Content-Type': 'application/octet-stream',
-            'Transfer-Encoding': 'chunked',
-            'Accept-Ranges': 'none',
-          });
-          res.write(chunk);
-          fbProc.stdout.pipe(res);
+    activeProc = childProc;
+    let localHasData = false;
+
+    childProc.stdout.on('data', (chunk) => {
+      if (clientClosed) {
+        killActiveProc();
+        return;
+      }
+      localHasData = true;
+
+      if (!headerSent) {
+        headerSent = true;
+        res.writeHead(200, {
+          'Content-Type': 'application/octet-stream',
+          'Transfer-Encoding': 'chunked',
+          'Accept-Ranges': 'none',
         });
+        bufferStream.pipe(res);
+      }
 
-        fbProc.stderr.on('data', (d) => {
-          const fbMsg = d.toString().trim();
-          if (fbMsg && !fbMsg.startsWith('[download]') && !fbMsg.includes('Deprecated Feature')) {
-            console.warn(`[Fallback Stderr]: ${fbMsg}`);
-          }
-        });
-
-        fbProc.on('close', (fbCode) => {
-          if (!headerSent) {
-            console.warn(`[CustomYtDlpPlugin] Fallback SoundCloud gagal (code: ${fbCode}), mencoba YouTube...`);
-            // Jika SoundCloud juga gagal semua, fallback terakhir ke YouTube multi-client
-            const ytFallbackArgs = [
-              '--max-downloads', '1',
-              '-f', 'ba/b',
-              '-o', '-',
-              '--no-warnings',
-              '--extractor-args', 'youtube:player_client=android,web,mweb,ios',
-              `ytsearch1:${songTitle}`,
-            ];
-            let ytProc;
-            try {
-              ytProc = spawn(YTDLP_PATH, ytFallbackArgs);
-            } catch (_) {
-              if (!res.headersSent) { res.writeHead(502); res.end('Upstream stream empty'); }
-              return;
+      if (!bufferStream.destroyed) {
+        const canContinue = bufferStream.write(chunk);
+        if (!canContinue) {
+          childProc.stdout.pause();
+          bufferStream.once('drain', () => {
+            if (!clientClosed && !childProc.killed) {
+              childProc.stdout.resume();
             }
+          });
+        }
+      }
+    });
 
-            req.on('close', () => { try { ytProc.kill('SIGKILL'); } catch (_) {} });
-            res.on('close', () => { try { ytProc.kill('SIGKILL'); } catch (_) {} });
+    childProc.stderr.on('data', (d) => {
+      const msg = d.toString().trim();
+      if (msg && !msg.startsWith('[download]') && !msg.includes('Deprecated Feature')) {
+        console.warn(`[${label} Stderr]: ${msg}`);
+      }
+    });
 
-            ytProc.stdout.once('data', (ytChunk) => {
-              headerSent = true;
-              res.writeHead(200, {
-                'Content-Type': 'application/octet-stream',
-                'Transfer-Encoding': 'chunked',
-                'Accept-Ranges': 'none',
-              });
-              res.write(ytChunk);
-              ytProc.stdout.pipe(res);
-            });
+    childProc.on('close', (code) => {
+      if (clientClosed) return;
 
-            ytProc.on('close', () => {
-              if (!headerSent && !res.headersSent) {
-                res.writeHead(502);
-                res.end('Upstream stream empty');
-              } else if (!res.writableEnded) {
-                try { res.end(); } catch (_) {}
-              }
-            });
-            return;
-          }
+      // Exit code 101 adalah kode sukses yt-dlp saat --max-downloads 1 terpenuhi
+      const isCleanExit = code === 0 || code === 101;
 
-          if (!res.writableEnded) {
-            try { res.end(); } catch (_) {}
-          }
-        });
+      if (!localHasData) {
+        if (onEmptyBeforeHeader) {
+          onEmptyBeforeHeader(code);
+        } else if (!headerSent && !res.headersSent) {
+          res.writeHead(502);
+          res.end('Upstream stream empty');
+        }
         return;
       }
 
+      if (isCleanExit) {
+        if (!bufferStream.writableEnded && !bufferStream.destroyed) {
+          bufferStream.end();
+        }
+      } else {
+        console.error(
+          `[CustomYtDlpPlugin] ⚠️ Stream (${label}) terputus di tengah lagu (exit code: ${code}) untuk: ${targetUrl}`
+        );
+        if (!bufferStream.destroyed) {
+          bufferStream.destroy();
+        }
+        if (!res.writableEnded && !res.destroyed) {
+          res.destroy();
+        }
+      }
+    });
+
+    childProc.on('error', (err) => {
+      console.error(`[CustomYtDlpPlugin] Error proses yt-dlp (${label}):`, err.message);
+      if (!localHasData && onEmptyBeforeHeader) {
+        onEmptyBeforeHeader(-1);
+      } else if (!res.writableEnded && !res.destroyed) {
+        res.destroy(err);
+      }
+    });
+  };
+
+  const primaryArgs = buildStreamArgs(targetUrl, { isYouTube, hasTor });
+
+  attachProcess(primaryArgs, 'CustomYtDlpPlugin', async (code) => {
+    console.warn(`[CustomYtDlpPlugin] Stream langsung selesai sebelum kirim data (exit code: ${code}) untuk: ${targetUrl}`);
+    if (!songTitle) {
       if (!res.headersSent) {
         res.writeHead(502);
         res.end('Upstream stream empty');
       }
       return;
     }
-    if (!res.writableEnded) {
-      try { res.end(); } catch (_) {}
-    }
-  });
 
-  proc.on('error', (err) => {
-    console.error('[CustomYtDlpPlugin] Error stream yt-dlp:', err.message);
-    cleanup();
+    console.log(`[CustomYtDlpPlugin] 🔄 Mencoba auto-fallback SoundCloud full-track untuk: "${songTitle}"...`);
+    const scFallbackArgs = [
+      '--max-downloads', '1',
+      '--match-filter', 'duration > 35',
+      '-f', 'ba/b',
+      '-o', '-',
+      '--no-warnings',
+      '--retries', '10',
+      '--fragment-retries', '10',
+      '--socket-timeout', '20',
+      `scsearch8:${songTitle}`,
+    ];
+
+    attachProcess(scFallbackArgs, 'Fallback SoundCloud', async (fbCode) => {
+      console.warn(`[CustomYtDlpPlugin] Fallback SoundCloud gagal (code: ${fbCode}), mencoba YouTube...`);
+      const torForYt = await checkTorAvailable();
+      const ytFallbackArgs = [
+        '--max-downloads', '1',
+        '-f', 'ba[ext=webm]/ba[ext=m4a]/bestaudio/ba/b',
+        '-o', '-',
+        '--no-warnings',
+        '--retries', '10',
+        '--fragment-retries', '10',
+        '--socket-timeout', '20',
+        '--js-runtimes', 'node',
+      ];
+      if (torForYt) {
+        ytFallbackArgs.push('--proxy', 'socks5://127.0.0.1:9050');
+      }
+      if (fs.existsSync(COOKIES_PATH)) {
+        ytFallbackArgs.push('--cookies', COOKIES_PATH);
+      }
+      ytFallbackArgs.push(`ytsearch1:${songTitle}`);
+
+      attachProcess(ytFallbackArgs, 'Fallback YouTube', null);
+    });
   });
 }
 
@@ -369,6 +402,59 @@ class CustomYtDlpSong extends Song {
   }
 }
 
+/**
+ * SoundCloud Go+ preview tracks selalu berdurasi ~30 detik.
+ */
+function isSoundCloudPreview(entry) {
+  const dur = Number(entry?.duration);
+  return Number.isFinite(dur) && dur > 0 && dur <= 35;
+}
+
+/**
+ * Memastikan hasil pencarian SoundCloud relevan dengan judul/artis yang dicari
+ */
+function hasQueryMatch(entry, query) {
+  const haystack = `${entry?.title || ''} ${entry?.uploader || ''} ${entry?.channel || ''}`.toLowerCase();
+  const tokens = query
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+    .split(/\s+/)
+    .filter((t) => t.length >= 2 && !['the', 'and', 'feat', 'ft', 'official', 'audio', 'video', 'lyrics'].includes(t));
+
+  if (tokens.length === 0) return true;
+  const matched = tokens.filter((t) => haystack.includes(t)).length;
+  return matched >= Math.max(1, Math.ceil(tokens.length * 0.4));
+}
+
+function filterCandidates(entries, query, isSoundCloud) {
+  const queryLower = query.toLowerCase();
+  const wantsCover = queryLower.includes('cover');
+  const wantsRemix = /\b(remix|bootleg|dj|breakbeat|jedag|jedug|koplo)\b/i.test(queryLower);
+  const wantsKaraoke = /\b(karaoke|instrumental)\b/i.test(queryLower);
+  const wantsSlowed = /\b(slowed|reverb|sped up|nightcore|8d)\b/i.test(queryLower);
+  const wantsAcoustic = /\b(acoustic|piano|violin|orchestral|lullaby)\b/i.test(queryLower);
+  const wantsLive = /\b(live|concert|tour)\b/i.test(queryLower);
+  const wantsMashup = /\b(mashup|medley)\b/i.test(queryLower);
+
+  return entries.filter((e) => {
+    if (isSoundCloud && isSoundCloudPreview(e)) return false;
+
+    const title = (e.title || '').toLowerCase();
+    if (!wantsCover && /\b(cover|guitar cover|drum cover|vocal cover|piano cover)\b/i.test(title)) return false;
+    if (!wantsKaraoke && /\b(karaoke|instrumental)\b/i.test(title)) return false;
+    if (!wantsRemix && /\b(remix|bootleg|breakbeat|dj\s|jedag|koplo)\b/i.test(title)) return false;
+    if (!wantsSlowed && /\b(slowed|reverb|sped up|nightcore|8d)\b/i.test(title)) return false;
+    if (!wantsAcoustic && /\b(acoustic|piano version|orchestral|lullaby)\b/i.test(title)) return false;
+    if (!wantsLive && /\b(live version|live from|live at|world tour)\b/i.test(title)) return false;
+    if (!wantsMashup && /\b(mashup|medley)\b/i.test(title)) return false;
+    if (/\b(reaction|react to)\b/i.test(title)) return false;
+    if (/\b(snippet|preview|sample)\b/i.test(title)) return false;
+
+    if (isSoundCloud && !hasQueryMatch(e, query)) return false;
+    return true;
+  });
+}
+
 class CustomYtDlpPlugin extends ExtractorPlugin {
   constructor() {
     super();
@@ -388,8 +474,8 @@ class CustomYtDlpPlugin extends ExtractorPlugin {
       return this.searchSong(url, options);
     }
 
-    const hasTor = await checkTorAvailable();
     const isYouTube = url.includes('youtube.com') || url.includes('youtu.be');
+    const hasTor = isYouTube ? await checkTorAvailable() : false;
 
     const ytArgs = [
       url,
@@ -398,16 +484,16 @@ class CustomYtDlpPlugin extends ExtractorPlugin {
       '--no-warnings',
     ];
 
-    if (hasTor) {
+    if (hasTor && isYouTube) {
       ytArgs.push('--proxy', 'socks5://127.0.0.1:9050');
     }
 
-    if (fs.existsSync(COOKIES_PATH)) {
+    if (isYouTube && fs.existsSync(COOKIES_PATH)) {
       ytArgs.push('--cookies', COOKIES_PATH);
     }
 
     if (isYouTube) {
-      ytArgs.push('--extractor-args', 'youtube:player_client=android,web,mweb,ios');
+      ytArgs.push('--js-runtimes', 'node');
     }
 
     const rawJson = await execYtDlp(ytArgs);
@@ -433,34 +519,42 @@ class CustomYtDlpPlugin extends ExtractorPlugin {
   async searchSong(query, options = {}) {
     if (!query || typeof query !== 'string') return null;
 
-    const hasTor = await checkTorAvailable();
-    let entries = [];
-    let isFallbackToSoundCloud = false;
+    let candidates = [];
+    let selectedSource = 'youtube';
 
-    // Prioritas 1: Cari di SoundCloud terlebih dahulu (Cepat, bebas blokir bot YouTube & bebas IP datacenter ban)
+    // Prioritas 1: Cari versi FULL (bukan preview Go+ 30 detik) di SoundCloud
     try {
       const scArgs = [
-        `scsearch5:${query}`,
+        `scsearch8:${query}`,
         '--dump-single-json',
         '--flat-playlist',
         '--no-warnings',
       ];
       const scJson = await execYtDlp(scArgs);
       const scInfo = JSON.parse(scJson);
-      entries = (scInfo.entries || []).filter(Boolean);
-      if (entries.length > 0) isFallbackToSoundCloud = true;
+      const scEntries = (scInfo.entries || []).filter(Boolean);
+      const validSc = filterCandidates(scEntries, query, true);
+
+      if (validSc.length > 0) {
+        candidates = validSc;
+        selectedSource = 'soundcloud';
+      } else if (scEntries.length > 0) {
+        console.log(`[Music Search] ⏭️ Hasil SoundCloud untuk "${query}" hanya preview 30s/remix, beralih ke YouTube...`);
+      }
     } catch (scErr) {
       console.warn(`[Music Search] ⚠️ SoundCloud search gagal untuk "${query}": ${scErr.message}. Beralih ke YouTube...`);
     }
 
-    // Prioritas 2: Jika SoundCloud tidak ada hasil, fallback ke YouTube
-    if (entries.length === 0) {
+    // Prioritas 2: Fallback ke YouTube jika SoundCloud hanya punya preview 30s / remix / gagal
+    if (candidates.length === 0) {
       try {
+        const hasTor = await checkTorAvailable();
         const ytArgs = [
           `ytsearch5:${query}`,
           '--dump-single-json',
           '--flat-playlist',
           '--no-warnings',
+          '--js-runtimes', 'node',
         ];
         if (hasTor) {
           ytArgs.push('--proxy', 'socks5://127.0.0.1:9050');
@@ -468,48 +562,30 @@ class CustomYtDlpPlugin extends ExtractorPlugin {
         if (fs.existsSync(COOKIES_PATH)) {
           ytArgs.push('--cookies', COOKIES_PATH);
         }
-        ytArgs.push('--extractor-args', 'youtube:player_client=android,web,mweb');
 
         const rawJson = await execYtDlp(ytArgs);
         const info = JSON.parse(rawJson);
-        entries = (info.entries || []).filter(Boolean);
+        const ytEntries = (info.entries || []).filter(Boolean);
+        const validYt = filterCandidates(ytEntries, query, false);
+        candidates = validYt.length > 0 ? validYt : ytEntries;
+        selectedSource = 'youtube';
       } catch (ytErr) {
         console.error(`[Music Search] ❌ YouTube search juga gagal untuk "${query}":`, ytErr.message);
       }
     }
 
-    if (entries.length === 0) {
-      return null;
-    }
-
-    const queryLower = query.toLowerCase();
-    const wantsCover = queryLower.includes('cover');
-    const wantsRemix = queryLower.includes('remix');
-    const wantsKaraoke = queryLower.includes('karaoke');
-
-    let candidates = entries.filter((e) => {
-      const title = (e.title || '').toLowerCase();
-      if (!wantsCover && /\b(cover|guitar cover|drum cover|vocal cover)\b/i.test(title)) return false;
-      if (!wantsKaraoke && /\b(karaoke|instrumental)\b/i.test(title)) return false;
-      if (!wantsRemix && /\b(remix|bootleg|slowed|reverb)\b/i.test(title) && !queryLower.includes('remix')) return false;
-      if (/\b(reaction|react to)\b/i.test(title)) return false;
-      if (/\b(snippet|preview|sample)\b/i.test(title)) return false;
-      return true;
-    });
-
     if (candidates.length === 0) {
-      candidates = entries;
+      return null;
     }
 
     // Berikan prioritas pada rilis resmi (Topic channel, Official Audio, Official Video, VEVO)
     candidates.sort((a, b) => getOfficialScore(b) - getOfficialScore(a));
 
     const bestEntry = candidates[0];
-    if (isFallbackToSoundCloud) {
-      bestEntry.extractor = 'soundcloud';
-    } else {
-      bestEntry.extractor = 'youtube';
-    }
+    bestEntry.extractor = selectedSource;
+
+    const durSec = Math.round(Number(bestEntry.duration) || 0);
+    console.log(`[Music Search] ✅ Terpilih (${selectedSource}, ${durSec}s): "${bestEntry.title}"`);
 
     return new CustomYtDlpSong(this, bestEntry, options);
   }
